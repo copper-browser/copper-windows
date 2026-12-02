@@ -136,6 +136,7 @@ pub const BINDINGS: &[(&str, &[Chord])] = &[
     ),
     ("hard-reload", &[cs(l('R')), s(Key::F(5)), c(Key::F(5))]),
     ("pause-media", &[cs(l('M'))]),
+    ("float-video", &[cs(l('P'))]),
     (
         "back",
         &[

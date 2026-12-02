@@ -112,6 +112,9 @@ pub struct Column {
     /// The downloads door inside the address (the Downloads panel draws
     /// what it shows).
     pub downloads: doors::DownloadsDoor,
+    /// Above the foot: the mini player and What's New
+    /// (`crate::miniplayer`, `crate::whatsnew`).
+    pub cards: NodeId,
     address_text: NodeId,
     back: NodeId,
     forward: NodeId,
@@ -514,6 +517,17 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
     );
     targets.insert(new_tab, Hit::NewTab);
 
+    // The cards above the foot: the mini player, What's New.
+    let cards = ui.tree.add(
+        side_n,
+        Node::column()
+            .shrink(0.0)
+            .gap(6.0)
+            .padding(Insets::new(side::INSET, 6.0, side::INSET, 0.0))
+            .hidden(true),
+    );
+    crate::miniplayer::mount(ui, cards);
+
     // The foot: the doors, the space chips, a new space.
     let foot = ui.tree.add(
         side_n,
@@ -623,6 +637,7 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
         side: side_n,
         address,
         downloads,
+        cards,
         address_text,
         back,
         forward,
@@ -701,6 +716,16 @@ impl Column {
         None
     }
 
+    /// The cards' room above the foot takes space only with a card in it.
+    pub fn sync_cards(&self, ui: &mut Ui) {
+        let any = ui
+            .tree
+            .children(self.cards)
+            .iter()
+            .any(|c| ui.tree.get(*c).is_some_and(|n| !n.style.hidden));
+        ui.tree.set_hidden(self.cards, !any);
+    }
+
     /// Draw `m`.
     pub fn sync(&mut self, ui: &mut Ui, images: &mut Images, m: &Model) {
         self.sync_nav(ui, m.nav);
@@ -712,6 +737,7 @@ impl Column {
         crate::tidy::sync_seam(ui, self.divider, m.tidyable, m.tidy_busy);
         self.sync_rows(ui, images, &m.visible.saved, &m.visible.today, &m.groups);
         self.sync_chips(ui, &m.spaces);
+        crate::miniplayer::sync(ui, images, m.player.as_ref());
     }
 
     /// Another space: its name and rows come in from the side the space

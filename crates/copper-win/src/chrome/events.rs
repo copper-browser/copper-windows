@@ -172,6 +172,8 @@ fn click(chrome: &Rc<Chrome>, shell: &Shell, id: NodeId) {
                 && !crate::canvas::click(shell, id)
                 && !crate::clear::click(shell, id)
                 && !crate::tidy::click(shell, id)
+                && !crate::miniplayer::click(shell, id)
+                && !crate::whatsnew::click(shell, id)
             {
                 crate::find::click(shell, id);
             }
