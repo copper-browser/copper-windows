@@ -102,6 +102,8 @@ pub const BINDINGS: &[(&str, &[Chord])] = &[
     ("new-tab", &[c(l('T'))]),
     ("new-private-tab", &[cs(l('N'))]),
     ("new-canvas", &[cs(l('E'))]),
+    // Little Copper (Mac ⌥⌘N).
+    ("little", &[ca(l('N'))]),
     // Before Bookmarks: the first binding of a chord wins (Mac ⌘⇧O).
     ("personal-canvas", &[cs(l('O'))]),
     ("close-tab", &[c(l('W')), c(Key::F(4))]),
@@ -361,6 +363,7 @@ mod tests {
             Some("new-private-tab")
         );
         assert_eq!(t(Key::F(11), false, false, false), Some("fullscreen"));
+        assert_eq!(t(Key::Letter('N'), true, false, true), Some("little"));
         assert_eq!(t(Key::Escape, false, false, false), Some("escape"));
     }
 

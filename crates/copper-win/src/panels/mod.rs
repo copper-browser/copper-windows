@@ -36,6 +36,8 @@ pub mod history;
 #[cfg(windows)]
 mod host;
 #[cfg(windows)]
+pub mod peek;
+#[cfg(windows)]
 pub mod plate;
 
 // What they work out, platform-free (and tested on any host).

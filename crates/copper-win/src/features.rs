@@ -39,6 +39,8 @@ pub fn register(shell: &Shell) {
     crate::perf::step("f:find");
     crate::palette::register(shell);
     crate::perf::step("f:palette");
+    crate::little::register(shell);
+    crate::air_traffic::register(shell);
     page_commands(shell);
     shell.on_page_created(page_created);
     let pages: Vec<(TabId, WebView2Page)> = shell
@@ -97,6 +99,7 @@ fn page_commands(shell: &Shell) {
 pub fn page_created(shell: &Shell, id: &TabId, page: &WebView2Page) {
     shield::protect(shell, page);
     curtain::dress(shell, id, page);
+    crate::panels::peek::dress(shell, id, page);
     crate::reader::forget(id);
     let mut events = page.events();
     let weak = shell.downgrade();
@@ -113,6 +116,9 @@ pub fn page_created(shell: &Shell, id: &TabId, page: &WebView2Page) {
             match ev {
                 PageEvent::ScriptMessage { name, body } if name == curtain::HANDLER => {
                     curtain::message(&shell, &tab, &body);
+                }
+                PageEvent::ScriptMessage { name, body } if name == copper_shell_core::peek::HANDLER => {
+                    crate::panels::peek::message(&shell, &tab, &body);
                 }
                 PageEvent::Load(LoadState::Started { .. }) => crate::reader::forget(&tab),
                 PageEvent::Load(LoadState::Committed { .. }) => {

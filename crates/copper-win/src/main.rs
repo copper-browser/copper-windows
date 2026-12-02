@@ -31,6 +31,8 @@ mod actions;
 #[cfg(windows)]
 mod agents;
 #[cfg(windows)]
+mod air_traffic;
+#[cfg(windows)]
 mod app;
 mod canvas;
 #[cfg(windows)]
@@ -54,6 +56,8 @@ mod frame;
 mod freeze;
 #[cfg(windows)]
 mod instance;
+#[cfg(windows)]
+mod little;
 mod palette;
 mod panels;
 mod peek;

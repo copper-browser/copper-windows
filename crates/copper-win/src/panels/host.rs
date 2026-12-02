@@ -2,7 +2,7 @@
 //! keys, menus and ticks to it (see the module docs in `panels`).
 
 use super::plate::{self, Plate, Spot};
-use super::{bookmarks, door, downloads, hidden, history};
+use super::{bookmarks, door, downloads, hidden, history, peek};
 use crate::commands::Command;
 use crate::platform::Shell;
 use copper_win_ui::input::{Key, Mods};
@@ -396,6 +396,7 @@ pub fn register(shell: &Shell) {
     bookmarks::register(shell);
     downloads::register(shell);
     hidden::register(shell);
+    peek::register(shell);
 }
 
 /// Go to `url` (Mac `Browser.visit`): in the selected tab, or in a new tab
