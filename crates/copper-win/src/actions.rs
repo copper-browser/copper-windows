@@ -6,6 +6,7 @@ use crate::chrome::glyph;
 use crate::commands::Command;
 use crate::platform::Shell;
 use copper_core::browser::TabId;
+use copper_core::clean_links;
 use copper_core::settings::{Look, TabsPosition};
 use copper_engine::{PageView, World};
 use copper_shell_core::OpenTab;
@@ -23,6 +24,29 @@ fn has_tab(s: &Shell) -> bool {
 
 fn has_page(s: &Shell) -> bool {
     s.active_page().is_some()
+}
+
+/// The address with a text fragment for what is selected on the page, so
+/// the link opens scrolled to it with it marked (`Browser.copyHighlightLink`).
+fn copy_highlight(s: &Shell) {
+    let (Some(url), Some(page)) = (s.browser().active().map(|t| t.url.clone()), s.active_page())
+    else {
+        return;
+    };
+    let weak = s.downgrade();
+    copper_win_rt::spawn_local(async move {
+        let quote = copper_shell_core::util::run(&page, &copper_pagejs::tab::selection())
+            .await
+            .unwrap_or_default();
+        let Some(s) = weak.upgrade() else { return };
+        match clean_links::highlight(&url, &quote) {
+            Some(link) => {
+                s.view().copy_text(&link);
+                s.toast("Link to highlight copied");
+            }
+            None => s.toast("Select some text on the page first"),
+        }
+    });
 }
 
 fn several_spaces(s: &Shell) -> bool {
@@ -98,13 +122,28 @@ pub fn register(shell: &Shell) {
             with_active(s, crate::chrome::events::duplicate)
         })
         .when(has_page),
+        // Copied clean: no utm_*, fbclid and kin (Mac `Fork/CleanLinks.swift`).
         Command::new("copy-address", "Copy Address", glyph::COPY, |s| {
             if let Some(url) = s.browser().active().map(|t| t.url.clone()) {
-                s.view().copy_text(&url);
+                s.view().copy_text(&clean_links::strip(&url));
                 s.toast("Address copied");
             }
         })
         .when(has_tab),
+        Command::new("copy-markdown", "Copy as Markdown", glyph::COPY, |s| {
+            if let Some(t) = s.browser().active().filter(|t| !t.url.is_empty()) {
+                s.view().copy_text(&clean_links::markdown(&t.title, &t.url));
+                s.toast("Copied as Markdown");
+            }
+        })
+        .when(has_page),
+        Command::new(
+            "copy-highlight",
+            "Copy Link to Highlight",
+            glyph::COPY,
+            copy_highlight,
+        )
+        .when(has_page),
         // The field and the palette.
         Command::key("focus-field", crate::palette::edit_address),
         Command::key("palette", |s| {

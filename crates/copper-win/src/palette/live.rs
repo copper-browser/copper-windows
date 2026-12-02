@@ -56,6 +56,19 @@ thread_local! {
     /// only gives back the newest (`reopen_closed` pops it), so these stay
     /// in its list and are left out of the cards' Closed rows here.
     static TAKEN: RefCell<Vec<copper_core::browser::ClosedTab>> = const { RefCell::new(Vec::new()) };
+    /// The engine's completions for `Ctrl+T` (`Launcher.completions`).
+    static SUGGEST: RefCell<Suggest> = RefCell::default();
+}
+
+/// The engine's completions, by query, so backspacing asks nobody
+/// anything; the last that landed, until the next query's answer does;
+/// and the question on screen.
+#[derive(Default)]
+struct Suggest {
+    by_query: HashMap<String, Vec<String>>,
+    remembered: std::collections::VecDeque<String>,
+    last: Vec<String>,
+    asked: String,
 }
 
 /// The cards' own commands, Ctrl's release, the spaces' commands.
@@ -316,6 +329,9 @@ pub fn changed(shell: &Shell) {
         },
         None => rank::offers(m, &gather(shell, &text, m, private)),
     };
+    if m == Mode::Launch {
+        complete(shell, &text);
+    }
     // The plain field puts its ending in the field, selected, only while
     // the words grow at the end; a backspace means it was not wanted.
     let grew = text.len() > before.len() && text.starts_with(&before);
@@ -417,6 +433,8 @@ fn take(shell: &Shell, how: How) {
     } else {
         How::Open
     };
+    // Nothing picked: a sum is copied and a `.new` opened, ahead of any ending.
+    let row = row.or_else(|| copper_core::search::answer(&typed).map(|a| rank::answer_row(&a, "")));
     let row = match row {
         Some(r) => r,
         None => {
@@ -522,6 +540,9 @@ pub fn step(shell: &Shell, delta: i32) {
 
 /// Tab / Shift+Tab on the cards: the next (previous) group's first row.
 pub fn jump(shell: &Shell, forward: bool) {
+    if forward && search_site(shell) {
+        return;
+    }
     let chrome = shell.view().chrome().clone();
     let plain = chrome
         .read(|_, st| st.card.purpose() == Purpose::Edit)
@@ -540,6 +561,32 @@ pub fn jump(shell: &Shell, forward: bool) {
         st.card.walked = true;
         st.card.pick(ui, at);
     });
+}
+
+/// Tab after a site — "yt", "github.com" — puts its !bang in the field,
+/// so the words typed next search that site (`Browser.searchSite`). Not in
+/// the plain field while it has an ending on offer, which Tab still takes.
+fn search_site(shell: &Shell) -> bool {
+    let chrome = shell.view().chrome().clone();
+    let Some((plain, full, typed)) = chrome.read(|ui, st| {
+        (
+            st.card.purpose() == Purpose::Edit,
+            st.card.text(ui),
+            st.card.typed.clone(),
+        )
+    }) else {
+        return false;
+    };
+    if plain && full != typed {
+        return false;
+    }
+    let Some(trigger) = copper_core::search::bangs::keyword(&typed) else {
+        return false;
+    };
+    let text = format!("!{trigger} ");
+    chrome.edit(move |ui, st| st.card.set_text(ui, &text));
+    changed(shell);
+    true
 }
 
 /// Take what the field offers into it, the caret after it
@@ -633,6 +680,10 @@ pub fn perform(shell: &Shell, row: &Row, purpose: Purpose, private: bool, how: H
             }
         }
         Action::Reopen { url, .. } => reopen_ghost(shell, url),
+        Action::Copy(value) => {
+            shell.view().copy_text(value);
+            shell.toast(&format!("Copied {value}"));
+        }
         // `copper://cloud/…` links open Settings › Cloud; `copper://canvas/…`
         // opens in the canvas's own way.
         Action::Go(url) if crate::cloud::open_link(shell, url) => {}
@@ -767,24 +818,145 @@ fn switch_to(shell: &Shell, id: &TabId) {
     shell.select(id);
 }
 
+// MARK: - the engine's completions
+
+/// Ask the engine to complete `typed` a beat after the last keystroke
+/// (`Launcher.complete`): a word typed at speed is one question, not seven.
+/// Offline, refused or slow, the rows simply never come.
+fn complete(shell: &Shell, typed: &str) {
+    let needle = typed.trim().to_lowercase();
+    let known = SUGGEST.with(|s| {
+        let mut s = s.borrow_mut();
+        s.asked = needle.clone();
+        if needle.is_empty() {
+            s.last.clear();
+        }
+        s.by_query.contains_key(&needle)
+    });
+    let url = {
+        let s = shell.settings();
+        copper_core::search::suggest_url(&needle, &s.search_engine(), s.search_suggest())
+    };
+    let Some(url) = url.filter(|_| !known) else {
+        return;
+    };
+    let weak = shell.downgrade();
+    copper_win_rt::spawn_local(async move {
+        copper_win_rt::sleep(Duration::from_millis(120)).await;
+        if SUGGEST.with(|s| s.borrow().asked != needle) {
+            return;
+        }
+        let Ok(body) = copper_shell_core::updates::get::<crate::platform::Win>(url.as_str()).await
+        else {
+            return;
+        };
+        let Some(list) = copper_core::search::parse_suggestions(&body) else {
+            return;
+        };
+        let on_screen = SUGGEST.with(|s| {
+            let mut s = s.borrow_mut();
+            s.by_query.insert(needle.clone(), list.clone());
+            s.remembered.push_back(needle.clone());
+            if s.remembered.len() > 64
+                && let Some(old) = s.remembered.pop_front()
+            {
+                s.by_query.remove(&old);
+            }
+            let here = s.asked == needle;
+            if here {
+                s.last = list;
+            }
+            here
+        });
+        if on_screen && let Some(shell) = weak.upgrade() {
+            refresh(&shell);
+        }
+    });
+}
+
+/// Completions landed for the question on screen: `Ctrl+T`'s rows again,
+/// the walked row kept by what it is (`Launcher.refresh`).
+fn refresh(shell: &Shell) {
+    let chrome = shell.view().chrome().clone();
+    let Some(Some((text, private, walked))) = chrome.read(|ui, st| {
+        (st.card.card_open() && st.card.purpose() == Purpose::Launch).then(|| {
+            let walked = st
+                .card
+                .walked
+                .then(|| st.card.picked().map(Row::identity))
+                .flatten();
+            (st.card.text(ui), st.card.is_private(), walked)
+        })
+    }) else {
+        return;
+    };
+    let offers = rank::offers(Mode::Launch, &gather(shell, &text, Mode::Launch, private));
+    let marks = marks(shell, &offers.rows);
+    let default = walked
+        .and_then(|id| offers.rows.iter().position(|r| r.identity() == id))
+        .or(offers.default);
+    chrome.edit(move |ui, st| {
+        if st.card.text(ui) != text {
+            return;
+        }
+        let mut marks = marks;
+        st.card.set_rows(
+            ui,
+            &mut st.images,
+            offers.rows,
+            default,
+            |row| {
+                marks
+                    .remove(&row.identity())
+                    .unwrap_or_else(|| fallback_mark(Mode::Launch, row))
+            },
+            rank::aside,
+        );
+        st.card.show_ending(ui, offers.ending);
+    });
+}
+
 // MARK: - what the ranking reads
 
 /// Everything the ranking reads for `typed`, from the shell.
 fn gather(shell: &Shell, typed: &str, m: Mode, private: bool) -> Inputs {
-    let engine = shell.settings().search_engine();
+    let (engine, suggests) = {
+        let s = shell.settings();
+        (s.search_engine(), s.search_suggest())
+    };
     let trimmed = typed.trim();
     let address = url_from_typed(trimmed).map(|u| u.to_string());
-    let search = (!trimmed.is_empty())
-        .then(|| engine.url_for(trimmed).map(|u| u.to_string()))
-        .flatten();
     let mut inputs = Inputs {
         typed: typed.to_string(),
         engine: engine.name.to_string(),
-        search,
+        search: copper_core::search::search(trimmed, &engine),
+        answer: copper_core::search::answer(trimmed),
         address,
         blank: active_blank(shell),
         ..Default::default()
     };
+    if m == Mode::Launch && suggests && !trimmed.is_empty() {
+        // The ones for this query if they are in, the last ones that still
+        // carry on from it if not.
+        let needle = trimmed.to_lowercase();
+        let words = SUGGEST.with(|s| {
+            let s = s.borrow();
+            s.by_query.get(&needle).cloned().unwrap_or_else(|| {
+                s.last
+                    .iter()
+                    .filter(|w| w.to_lowercase().starts_with(&needle))
+                    .cloned()
+                    .collect()
+            })
+        });
+        inputs.suggestions = words
+            .into_iter()
+            .filter_map(|w| {
+                let url = copper_core::search::search(&w, &engine)?.url.to_string();
+                Some((w, url))
+            })
+            .collect();
+    }
     if m == Mode::Address {
         // The plain field asks history alone (`Browser.guess`).
         inputs.visits = shell
