@@ -10,7 +10,7 @@
 //! Windows can't bring yet (passkeys, sign-ins, site data, extensions) is
 //! said once, faded; after an Arc move, so are the Air Traffic Control
 //! rules and archived tabs that stay in Arc (Mac Copper#218 brings them;
-//! Copper for Windows has neither). When tabs or bookmarks came from Chrome, the finished
+//! not brought over yet). When tabs or bookmarks came from Chrome, the finished
 //! sheet offers "Open the Chrome guide" (Mac Flow; shell-core's
 //! `canvas::land_chrome_canvas`).
 //!

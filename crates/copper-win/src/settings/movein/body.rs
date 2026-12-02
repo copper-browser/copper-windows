@@ -127,7 +127,7 @@ impl State {
             crate::settings::pages::not_yet(
                 what,
                 line,
-                "Copper for Windows has no Air Traffic Control or Recently Cleaned yet",
+                "Not brought over yet — Copper for Windows has no Air Traffic Control",
             );
         }
         if self.phase == Phase::Choose

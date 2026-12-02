@@ -383,7 +383,8 @@ pub fn chosen(shell: &Shell, chosen: u32) {
         item::OPEN_LINK_BACKGROUND => link.iter().for_each(|u| open(u, false)),
         item::COPY_LINK => {
             if let Some(u) = link {
-                shell.view().copy_text(&u);
+                // Clean, as the Mac's Copy Link (`ImageRelay.clean`).
+                shell.view().copy_text(&copper_core::clean_links::strip(&u));
                 shell.toast("Address copied");
             }
         }
