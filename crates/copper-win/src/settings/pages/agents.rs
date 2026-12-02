@@ -82,8 +82,8 @@ fn edit_chat(shell: &Shell, f: impl FnOnce(&mut ChatConfig)) {
     crate::agents::brain::changed();
 }
 
-/// The agent in the window (Ctrl+E): the page in front of each question and
-/// its tool-call budget (Mac `AgentsPaneSection`).
+/// The agent in the window (Ctrl+E): the page in front of each question,
+/// its tool-call budget and the coverage loop (Mac `AgentsPaneSection`).
 fn pane_section(f: &mut Form, shell: &Shell) {
     let chat = chat_config(shell);
     let sec = f.section("The Ctrl+E agent");
@@ -107,7 +107,11 @@ fn pane_section(f: &mut Form, shell: &Shell) {
             ChatConfig::DEFAULT_MAX_TURNS
         ),
     };
-    if !fold::advanced(sec, "agents.pane.more", &["agents.turns"]) {
+    if !fold::advanced(
+        sec,
+        "agents.pane.more",
+        &["agents.turns", "agents.coverage"],
+    ) {
         return;
     }
     sec.field(
@@ -121,6 +125,23 @@ fn pane_section(f: &mut Form, shell: &Shell) {
     .mono()
     .disabled(cloud.is_some())
     .anchor("agents.turns");
+    sec.switch(
+        "Fill in missing rows",
+        Some(
+            "When a question asks for rows of JSON and the answer leaves some without a value \
+             or a page it read, ask again for just those, a few at a time.",
+        ),
+        "coverage",
+        chat.coverage(),
+    )
+    .anchor("agents.coverage")
+    .keywords(&[
+        "coverage",
+        "missing rows",
+        "fill gaps",
+        "complete table",
+        "research",
+    ]);
 }
 
 /// The first port after `from` nothing on this PC listens on.
@@ -290,6 +311,7 @@ impl Page for Agents {
             "announces" => a.set_announces(on(value)),
             "jev" => a.set_jev(on(value)),
             "page-context" => edit_chat(shell, |c| c.page_context = Some(on(value))),
+            "coverage" => edit_chat(shell, |c| c.coverage = Some(on(value))),
             "turns" => {
                 if let Ok(n) = value.trim().parse::<i64>() {
                     edit_chat(shell, |c| c.max_turns = Some(n.clamp(1, 500)));

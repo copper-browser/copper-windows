@@ -129,6 +129,9 @@ pub(crate) struct PageInner {
     pub cover: RefCell<Option<Cover>>,
     /// `load_html` content waiting to be served for its URL.
     pub html: RefCell<Option<(String, String)>>,
+    /// The viewport `PageView::pose` holds the page at, in DIPs, for one
+    /// picture (`copper shot --size`).
+    pub posed: Cell<Option<(f64, f64)>>,
     /// Live child frames (for page-world message routing), with their
     /// handlers.
     pub frames: RefCell<Vec<events::FrameHandlers>>,
@@ -214,6 +217,7 @@ impl WebView2Page {
             held: Cell::new(false),
             staged_settings: Cell::new(None),
             cover: RefCell::default(),
+            posed: Cell::new(None),
             html: RefCell::default(),
             frames: RefCell::default(),
             related,

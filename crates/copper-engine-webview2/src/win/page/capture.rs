@@ -148,7 +148,12 @@ pub(super) fn capture(
             request.area,
             CaptureArea::Viewport | CaptureArea::ViewportRect(_)
         );
-        if viewport_area && request.scale <= device_scale * 1.001 && page.host.rendering() {
+        let posed = page.posed.get();
+        if viewport_area
+            && posed.is_none()
+            && request.scale <= device_scale * 1.001
+            && page.host.rendering()
+        {
             let (width, _) = page.host.logical_size();
             // The composited frame can lag a scroll the caller just made
             // (an element scrolled into view): two animation frames on, it
@@ -181,9 +186,10 @@ pub(super) fn capture(
             .await
             .map_err(snap_err)?;
         let (vw, vh) = page.host.logical_size();
+        let view = posed.unwrap_or((f64::from(vw), f64::from(vh)));
         let zoom = page.status.borrow().zoom;
-        let layout = build::layout(&metrics, zoom, (f64::from(vw), f64::from(vh)))
-            .ok_or_else(|| snap_err("the page has no size"))?;
+        let layout =
+            build::layout(&metrics, zoom, view).ok_or_else(|| snap_err("the page has no size"))?;
         let plan = build::shot_plan(request.area, &layout);
         let params = build::shot_params(&plan, request.scale, device_scale);
         let reply = cdp::call_within(&wv.view, "Page.captureScreenshot", params, SCREENSHOT_LIMIT)
