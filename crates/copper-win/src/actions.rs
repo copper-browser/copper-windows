@@ -260,6 +260,7 @@ pub fn register(shell: &Shell) {
         .chain(crate::clear::commands())
         .chain(crate::tidy::commands())
         .chain(crate::split::commands())
+        .chain(crate::folders::commands())
     {
         r.add(c);
     }

@@ -56,6 +56,13 @@ pub struct Model {
     pub tidy_busy: bool,
     /// `groups.json`: the folders Saved and Today rows are filed in.
     pub groups: Vec<copper_core::groups::TabGroup>,
+    /// How many Recently Cleaned entries this space has (`crate::folders`).
+    pub cleaned: usize,
+    /// This space's live folders, and whether they are filling.
+    pub live: Vec<copper_shell_core::live_folders::LiveFolder>,
+    pub live_refreshing: bool,
+    /// Shared folders, by uppercase folder id: syncing badly, and how.
+    pub shared: std::collections::HashMap<String, (bool, String)>,
 }
 
 impl Model {
@@ -112,8 +119,23 @@ impl Model {
             tidyable: shell.tidy_candidates().len(),
             tidy_busy: shell.tidy_busy(),
             groups: copper_shell_core::agents::groups::all(shell),
+            cleaned: shell.cleaned_here().len(),
+            live: shell.live_folders_in(&current),
+            live_refreshing: shell.live_refreshing(),
+            shared: shared_of(shell),
         }
     }
+}
+
+/// Which folders are shared, and how they are doing.
+fn shared_of(shell: &Shell) -> std::collections::HashMap<String, (bool, String)> {
+    copper_shell_core::agents::groups::all(shell)
+        .iter()
+        .filter_map(|g| {
+            let s = shell.shared_folder_of(&g.id)?;
+            Some((g.id.to_ascii_uppercase(), (s.health.bad(), s.health.text())))
+        })
+        .collect()
 }
 
 impl Model {
