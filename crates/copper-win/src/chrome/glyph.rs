@@ -126,3 +126,9 @@ pub const PERSON_ADD: char = '\u{E8FA}';
 pub const CHEVRON_LEFT: char = '\u{E76B}';
 /// OpenInNewWindow: open in a tab.
 pub const WINDOW: char = '\u{E8A7}';
+/// Recently Cleaned (`archivebox`).
+pub const ARCHIVE: char = '\u{E7B8}';
+/// A live folder of pull requests (`arrow.triangle.pull`).
+pub const CODE: char = '\u{E943}';
+/// A pull request waiting for your review (`eye`).
+pub const EYE: char = '\u{E890}';

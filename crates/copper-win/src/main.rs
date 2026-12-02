@@ -51,6 +51,8 @@ mod find;
 #[cfg(windows)]
 mod float;
 #[cfg(windows)]
+mod folders;
+#[cfg(windows)]
 mod forms;
 #[cfg(windows)]
 mod frame;
