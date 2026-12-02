@@ -591,15 +591,18 @@ async fn connect(shell: &Shell, token: String) {
 }
 
 /// New Live Folder: GitHub Pull Requests (`LiveFolders.addFromMenu`): a
-/// folder in this space, filled at once, or the token asked for first.
+/// folder in this space, filled at once, the token asked for if none is kept.
 fn new_live(shell: &Shell) {
     let space = shell.browser().current_space_id().to_string();
     shell.add_live_folder(&space, Show::Both);
-    if shell.live_has_token() {
-        refresh(shell);
-    } else {
-        ask_token(shell);
-    }
+    // The kept token is only read by a refresh: ask after it, not before.
+    let s = shell.clone();
+    copper_win_rt::spawn_local(async move {
+        s.refresh_live_folders(true).await;
+        if !s.live_has_token() {
+            ask_token(&s);
+        }
+    });
 }
 
 /// Add Shared Folder…: the pill, for the invite link or the 24 words.
