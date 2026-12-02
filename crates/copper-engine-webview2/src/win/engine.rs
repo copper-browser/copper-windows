@@ -24,6 +24,7 @@ use super::schemes::Schemes;
 use super::window::{OwnedWindow, park_window};
 use super::{com, paths};
 use crate::appearance::{ColorScheme, Ground};
+use crate::extensions::BrowserExtension;
 use crate::filter::{FilterStore, WebView2ContentFilter};
 use crate::profile_home;
 
@@ -124,6 +125,11 @@ pub(crate) struct EngineInner {
     pub ground: Cell<Ground>,
     /// What pages are told about the colour scheme (`set_color_scheme`).
     pub color_scheme: Cell<ColorScheme>,
+    /// The person's Chrome extensions (`set_browser_extensions`); `None`
+    /// until the app has said, so nothing is removed before it has.
+    pub extensions: RefCell<Option<Rc<Vec<BrowserExtension>>>>,
+    /// Why an extension couldn't be added, by id (the latest try).
+    pub extension_errors: RefCell<HashMap<String, String>>,
 }
 
 impl EngineInner {
@@ -196,6 +202,8 @@ impl WebView2Engine {
             asks_dir,
             ground: Cell::new(Ground::WHITE),
             color_scheme: Cell::new(ColorScheme::Auto),
+            extensions: RefCell::new(None),
+            extension_errors: RefCell::default(),
         });
         let weak = Rc::downgrade(&inner);
         inner.env.on_lost(Rc::new(move || {
@@ -262,6 +270,22 @@ impl WebView2Engine {
     pub fn set_download_ask(&self, ask: bool, owner: HWND) {
         let owner = ask.then_some(AskOwner(owner.0 as isize));
         self.inner.download_ask.set(owner);
+    }
+
+    /// The person's Chrome extensions: every profile but InPrivate ones
+    /// gets exactly these (`ICoreWebView2Profile7`), now if a webview of it
+    /// is open, else with its next one. Extensions of a profile not on the
+    /// list are removed (Copper's content filters excepted).
+    pub fn set_browser_extensions(&self, list: Vec<BrowserExtension>) {
+        *self.inner.extensions.borrow_mut() = Some(Rc::new(list));
+        for p in self.inner.profiles() {
+            p.filters_changed();
+        }
+    }
+
+    /// Why extension `id` couldn't be added, if it couldn't.
+    pub fn browser_extension_error(&self, id: &str) -> Option<String> {
+        self.inner.extension_errors.borrow().get(id).cloned()
     }
 
     /// The colour every webview shows where its page has painted nothing:

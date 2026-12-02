@@ -52,6 +52,7 @@ pub fn all() -> Vec<Rc<dyn Page>> {
 /// opened (the downloads folder chosen last time).
 pub fn start(shell: &Shell) {
     downloads::start(shell);
+    extensions::start(shell);
 }
 
 /// A switch setting's stored value as a bool.
