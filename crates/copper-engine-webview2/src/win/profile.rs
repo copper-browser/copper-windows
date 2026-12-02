@@ -21,9 +21,9 @@ use copper_engine::{
 use copper_win_rt::{OneshotTx, oneshot};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{
-    BrowserExtensionRemoveCompletedHandler, ClearBrowsingDataCompletedHandler,
-    GetCookiesCompletedHandler, ProfileAddBrowserExtensionCompletedHandler,
-    ProfileGetBrowserExtensionsCompletedHandler,
+    BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler,
+    ClearBrowsingDataCompletedHandler, GetCookiesCompletedHandler,
+    ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler,
 };
 use windows::core::Interface;
 
@@ -37,6 +37,7 @@ use super::page::PageInner;
 use crate::appearance::{ColorScheme, Ground};
 use crate::convert;
 use crate::dnr::EXTENSION_NAME_PREFIX;
+use crate::extensions::{BrowserExtension, Step, plan};
 use crate::filter::WebView2ContentFilter;
 use crate::util::site_matches;
 
@@ -60,6 +61,9 @@ struct FilterSync {
     installed: RefCell<HashMap<String, (String, u64)>>,
     /// Extensions left from an earlier run have been removed.
     swept: Cell<bool>,
+    /// The person's extension list this profile was last brought in step
+    /// with (`EngineInner::extensions`), in this browser process.
+    applied: RefCell<Option<Rc<Vec<BrowserExtension>>>>,
     running: Cell<bool>,
     dirty: Cell<bool>,
 }
@@ -334,6 +338,7 @@ impl ProfileInner {
         drop(core);
         self.filters.installed.borrow_mut().clear();
         self.filters.swept.set(false);
+        self.filters.applied.borrow_mut().take();
     }
 
     /// The engine's ground changed: every open webview of this profile
@@ -417,6 +422,9 @@ impl ProfileInner {
                 }
                 if let Err(e) = p.sync_filters().await {
                     tracing::warn!("profile {}: content filters: {e}", p.id);
+                }
+                if let Err(e) = p.sync_extensions().await {
+                    tracing::warn!("profile {}: extensions: {e}", p.id);
                 }
             }
         });
@@ -537,6 +545,78 @@ impl ProfileInner {
             t.elapsed().as_secs_f64() * 1000.0,
             listed.as_secs_f64() * 1000.0
         );
+        Ok(())
+    }
+
+    /// Bring the person's extensions in line with the engine's list (see
+    /// `WebView2Engine::set_browser_extensions`). InPrivate profiles get
+    /// none, as private tabs see no extensions on the Mac.
+    async fn sync_extensions(self: &Rc<Self>) -> Result<()> {
+        let Some(wanted) = self.engine.extensions.borrow().clone() else {
+            return Ok(());
+        };
+        if self.ephemeral
+            || self
+                .filters
+                .applied
+                .borrow()
+                .as_ref()
+                .is_some_and(|a| Rc::ptr_eq(a, &wanted))
+        {
+            return Ok(());
+        }
+        let core = self.core().await?;
+        let Ok(p7) = core.cast::<ICoreWebView2Profile7>() else {
+            return Err(EngineError::Other(
+                "this WebView2 Runtime cannot load extensions".into(),
+            ));
+        };
+        let present = list_extensions(&p7).await?;
+        let rows: Vec<(String, String, bool)> = present
+            .iter()
+            .map(|(e, name)| {
+                let on = get_bool(|b| unsafe { e.IsEnabled(b) }).unwrap_or(false);
+                (extension_id(e), name.clone(), on)
+            })
+            .collect();
+        let find = |id: &str| present.iter().find(|(e, _)| extension_id(e) == id);
+        for step in plan(&rows, &wanted) {
+            match step {
+                Step::Remove(id) => {
+                    if let Some((e, _)) = find(&id) {
+                        remove_extension(e).await;
+                    }
+                }
+                Step::Enable(id, on) => {
+                    if let Some((e, _)) = find(&id) {
+                        enable_extension(e, on).await;
+                    }
+                }
+                Step::Add(i) => {
+                    let w = &wanted[i];
+                    match add_extension(&p7, &w.dir).await {
+                        Ok(ext) => {
+                            self.engine.extension_errors.borrow_mut().remove(&w.id);
+                            let got = extension_id(&ext);
+                            if got != w.id {
+                                tracing::warn!("extension {}: WebView2 runs it as {got}", w.id);
+                            }
+                            if !w.enabled {
+                                enable_extension(&ext, false).await;
+                            }
+                        }
+                        Err(e) => {
+                            tracing::warn!("extension {}: {e}", w.id);
+                            self.engine
+                                .extension_errors
+                                .borrow_mut()
+                                .insert(w.id.clone(), e.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        *self.filters.applied.borrow_mut() = Some(wanted);
         Ok(())
     }
 
@@ -828,6 +908,19 @@ async fn remove_extension(ext: &ICoreWebView2BrowserExtension) {
         && let Some(Err(e)) = rx.await
     {
         tracing::debug!("remove extension: {e}");
+    }
+}
+
+async fn enable_extension(ext: &ICoreWebView2BrowserExtension, on: bool) {
+    let (tx, rx) = oneshot::<windows::core::Result<()>>();
+    let handler = BrowserExtensionEnableCompletedHandler::create(Box::new(move |hr| {
+        tx.send(hr);
+        Ok(())
+    }));
+    if unsafe { ext.Enable(on, &handler) }.is_ok()
+        && let Some(Err(e)) = rx.await
+    {
+        tracing::debug!("enable extension: {e}");
     }
 }
 

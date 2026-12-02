@@ -27,7 +27,9 @@ pub(crate) mod cdp;
 pub(crate) mod context_menu;
 pub(crate) mod convert;
 pub(crate) mod dnr;
+pub(crate) mod extensions;
 pub(crate) mod filter;
+pub(crate) mod frame_tree;
 pub(crate) mod history;
 pub mod hosting;
 pub(crate) mod input_plan;
@@ -45,6 +47,7 @@ mod win;
 
 pub use appearance::{ColorScheme, Ground};
 pub use context_menu::{ContextItemKind, ContextKind, ContextMenuItem, ContextMenuRequest};
+pub use extensions::BrowserExtension;
 pub use filter::WebView2ContentFilter;
 pub use history::HistoryEntry;
 pub use hosting::{Cover, PageChange};

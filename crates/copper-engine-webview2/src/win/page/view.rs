@@ -325,6 +325,33 @@ impl PageView for WebView2Page {
         script::eval(&self.inner, js.to_owned(), world.clone())
     }
 
+    // Copper's agent scripts in an isolated world of their own (CDP keeps a
+    // named world for the document), and frames over CDP (`frames.rs`).
+    const AGENT_WORLD: bool = true;
+    const FRAMES: bool = true;
+
+    fn frames(&self) -> LocalFuture<Vec<u32>> {
+        let page = self.inner.clone();
+        Box::pin(async move {
+            super::frames::list(&page).await.unwrap_or_else(|e| {
+                tracing::debug!("frames: {e}");
+                Vec::new()
+            })
+        })
+    }
+
+    fn call_async_in_frame(
+        &self,
+        frame: u32,
+        body: &str,
+        args: &JsonMap,
+        world: &World,
+    ) -> LocalFuture<Result<JsonValue>> {
+        let page = self.inner.clone();
+        let (body, args, world) = (body.to_owned(), args.clone(), world.clone());
+        Box::pin(async move { super::frames::call(&page, frame, &body, &args, &world).await })
+    }
+
     fn call_async(
         &self,
         body: &str,
