@@ -352,17 +352,14 @@ mod tests {
         assert_eq!(t(Key::Letter('T'), true, true, false), Some("reopen-tab"));
         assert_eq!(t(Key::Letter('L'), true, false, false), Some("focus-field"));
         assert_eq!(t(Key::Letter('K'), true, false, false), Some("palette"));
-<<<<<<< HEAD
         assert_eq!(t(Key::Letter('K'), true, false, true), Some("clean-up"));
         assert_eq!(t(Key::Letter('G'), false, true, true), Some("new-group"));
         assert_eq!(
             t(Key::Letter('G'), true, true, false),
             Some("find-previous")
         );
-=======
         assert_eq!(t(Key::Letter('C'), true, true, false), Some("copy-address"));
         assert_eq!(t(Key::Letter('C'), true, true, true), Some("copy-markdown"));
->>>>>>> origin/main
         assert_eq!(t(Key::Tab, true, false, false), Some("switch-tab"));
         assert_eq!(t(Key::Tab, true, true, false), Some("switch-tab-back"));
         assert_eq!(t(Key::PageDown, true, false, false), Some("next-tab"));
