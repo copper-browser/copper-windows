@@ -20,6 +20,7 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 copper-win-rt.workspace = true
+tokio.workspace = true
 webview2-com.workspace = true
 windows-core.workspace = true
 windows = { workspace = true, features = [

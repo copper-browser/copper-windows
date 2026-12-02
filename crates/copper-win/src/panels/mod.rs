@@ -36,6 +36,8 @@ pub mod history;
 #[cfg(windows)]
 mod host;
 #[cfg(windows)]
+pub mod peek;
+#[cfg(windows)]
 pub mod plate;
 #[cfg(windows)]
 pub mod tasks;

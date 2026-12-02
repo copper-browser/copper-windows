@@ -56,6 +56,10 @@ pub struct Model {
     pub tidy_busy: bool,
     /// `groups.json`: the folders Saved and Today rows are filed in.
     pub groups: Vec<copper_core::groups::TabGroup>,
+    /// The mini player's card (`crate::miniplayer`).
+    pub player: Option<Player>,
+    /// What's New's words while its card is up (`crate::whatsnew`).
+    pub news: Option<String>,
     /// How many Recently Cleaned entries this space has (`crate::folders`).
     pub cleaned: usize,
     /// This space's live folders, and whether they are filling.
@@ -63,6 +67,13 @@ pub struct Model {
     pub live_refreshing: bool,
     /// Shared folders, by uppercase folder id: syncing badly, and how.
     pub shared: std::collections::HashMap<String, (bool, String)>,
+}
+
+/// A tab you left that plays: what plays in it, and its icon.
+#[derive(Clone, Debug)]
+pub struct Player {
+    pub now: copper_shell_core::miniplayer::Now,
+    pub icon: Option<Icon>,
 }
 
 impl Model {
@@ -119,6 +130,19 @@ impl Model {
             tidyable: shell.tidy_candidates().len(),
             tidy_busy: shell.tidy_busy(),
             groups: copper_shell_core::agents::groups::all(shell),
+            // Not for a tab whose video is out floating (the Mac's too).
+            player: copper_shell_core::miniplayer::shown(shell)
+                .filter(|(tab, _)| crate::float::floated().as_ref() != Some(tab))
+                .map(|(tab, now)| Player {
+                    now,
+                    icon: shell.tab_view(&tab).and_then(|t| t.favicon),
+                }),
+            news: copper_shell_core::updatenews::showing().map(|v| {
+                copper_shell_core::updatenews::words(
+                    copper_shell_core::updatenews::notes::<crate::platform::Win>().as_deref(),
+                    &v,
+                )
+            }),
             cleaned: shell.cleaned_here().len(),
             live: shell.live_folders_in(&current),
             live_refreshing: shell.live_refreshing(),

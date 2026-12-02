@@ -43,7 +43,7 @@ impl State {
             f.section("From")
                 .note(
                     "No other browser found on this PC",
-                    Some("Chrome, Edge, Brave, Vivaldi and Arc are looked for under your Windows account"),
+                    Some("Chrome, Edge, Brave, Vivaldi, Opera, Helium, Comet, Arc, Firefox and Zen are looked for under your Windows account"),
                 )
                 .button(
                     "Passwords from a CSV…",
@@ -121,6 +121,15 @@ impl State {
                 "Not yet on Windows — they stay where they are",
             );
         }
+        if self.phase == Phase::Done
+            && let Some(line) = &self.stays
+        {
+            crate::settings::pages::not_yet(
+                what,
+                line,
+                "Not brought over yet — Copper for Windows has no Air Traffic Control",
+            );
+        }
         if self.phase == Phase::Choose
             && self.ticked[3]
             && let Some((b, _)) = self.browser()
@@ -158,6 +167,31 @@ impl State {
     }
 }
 
+/// What of Arc stays there after a move (Mac Copper#218 brings both):
+/// "Arc's 2 Air Traffic Control rules and 1 archived tab stay in Arc".
+/// `None` when there is neither.
+pub(super) fn arc_stays(read: &copper_import::arc::Read) -> Option<String> {
+    let count = super::super::count;
+    let parts: Vec<String> = [
+        (
+            read.rules.len(),
+            "Air Traffic Control rule",
+            "Air Traffic Control rules",
+        ),
+        (read.archived.len(), "archived tab", "archived tabs"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, one, many)| count(n, one, many))
+    .collect();
+    let verb = if read.rules.len() + read.archived.len() == 1 {
+        "stays"
+    } else {
+        "stay"
+    };
+    (!parts.is_empty()).then(|| format!("Arc's {} {verb} in Arc", parts.join(" and ")))
+}
+
 /// What each kind does, in a line.
 fn detail(kind: Kind) -> &'static str {
     match kind {
@@ -165,5 +199,44 @@ fn detail(kind: Kind) -> &'static str {
         Kind::Bookmarks => "Added beside yours, folders and all",
         Kind::History => "So typed addresses complete as they did there",
         Kind::Passwords => "From a CSV the browser exports — Copper never reads its password store",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arc_stays;
+    use copper_import::arc::{Archived, Read, Rule};
+
+    #[test]
+    fn arc_stays_says_only_what_there_is() {
+        let rule = Rule {
+            site: "*a.example*".into(),
+            space: None,
+            little: false,
+        };
+        let tab = Archived {
+            url: "https://a.example/".into(),
+            title: String::new(),
+            space: None,
+        };
+        assert_eq!(arc_stays(&Read::default()), None);
+        let mut read = Read {
+            rules: vec![rule.clone(), rule],
+            ..Read::default()
+        };
+        assert_eq!(
+            arc_stays(&read).as_deref(),
+            Some("Arc's 2 Air Traffic Control rules stay in Arc")
+        );
+        read.archived = vec![tab.clone()];
+        assert_eq!(
+            arc_stays(&read).as_deref(),
+            Some("Arc's 2 Air Traffic Control rules and 1 archived tab stay in Arc")
+        );
+        read.rules.clear();
+        assert_eq!(
+            arc_stays(&read).as_deref(),
+            Some("Arc's 1 archived tab stays in Arc")
+        );
     }
 }

@@ -4,10 +4,12 @@
 //! forgets one; the foot counts the pages and offers to clear — history,
 //! sign-ins or the cache, each said in words nobody has to guess at.
 //!
-//! Every match is listed (the Mac has no cap). The first screenful is
-//! drawn at once, so the plate (or the answer to a key) is in the very next
-//! frame; the rest follow a chunk per frame, each after the last one is on
-//! screen, so a search with thousands of matches never holds a frame up.
+//! Every match is counted (the Mac has no cap), and drawn a page at a time
+//! (Mac `HistoryFinder`, Copper#204: 20,000 places after a move from Arc hung
+//! ⌘Y). The first screenful is drawn at once, so the plate (or the answer to
+//! a key) is in the very next frame; the rest of the page follows a chunk
+//! per frame, and the next page when the list is scrolled to its end. The
+//! newest-first list is sorted once per change to history, not per key.
 
 use super::plate::{self, Hunt, Plate};
 use super::{Panel, when};
@@ -27,6 +29,11 @@ use std::rc::Rc;
 /// 420-high list shows. The rest come [`CHUNK`] a frame.
 const FIRST: usize = 16;
 const CHUNK: usize = 60;
+/// Items drawn before the list waits to be scrolled to its end (Mac
+/// `HistoryFinder.page`: 120 lines).
+const PAGE: usize = 120;
+/// How near its end (DIPs) the list asks for the next page.
+const NEAR_END: f32 = 300.0;
 /// The longest a chunk waits for the frame before it (a window that is
 /// not drawing — minimised — still gets its list).
 const FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
@@ -77,6 +84,13 @@ struct Inner {
     drawing: Cell<u64>,
     /// The day card rows are going into.
     card: Cell<Option<NodeId>>,
+    /// Items drawn so far.
+    drawn: Cell<usize>,
+    /// How many to draw at once next time: a Remove keeps the list as far
+    /// out as it was.
+    shown: Cell<usize>,
+    /// Everywhere you have been, newest first, at a history generation.
+    listed: RefCell<Option<(u64, Rc<Vec<Trace>>)>>,
 }
 
 impl Panel for History {
@@ -181,8 +195,12 @@ impl Panel for History {
             .flatten()
             .unwrap_or_default();
         let started = std::time::Instant::now();
-        // Newest first already (`History::search`).
-        let traces = shell.history().search(&typed);
+        // Newest first already (`History::listed`), sorted once per change.
+        let listed = self.0.listed(shell);
+        let traces: Vec<Trace> = copper_core::history::matching(&listed, &typed)
+            .into_iter()
+            .cloned()
+            .collect();
         let total = traces.len();
         let empty = if typed.is_empty() {
             "Nothing yet."
@@ -220,6 +238,7 @@ impl Panel for History {
         self.0.card.set(None);
         let run = self.0.drawing.get() + 1;
         self.0.drawing.set(run);
+        let keep = self.0.shown.replace(0).max(PAGE);
         self.0.draw(shell, &items, 0, FIRST);
         tracing::debug!(
             target: "copper::perf",
@@ -231,6 +250,7 @@ impl Panel for History {
             let me = Rc::downgrade(&self.0);
             copper_win_rt::spawn_local(async move {
                 let mut from = FIRST;
+                let mut page = keep;
                 loop {
                     after_frame(&weak).await;
                     let Some(s) = weak.upgrade() else { return };
@@ -238,8 +258,19 @@ impl Panel for History {
                     if me.drawing.get() != run || from >= items.borrow().len() {
                         return;
                     }
-                    me.draw(&s, &items, from, from + CHUNK);
-                    from += CHUNK;
+                    if from >= page {
+                        // The page is drawn: the next once scrolled to its end.
+                        drop(s);
+                        copper_win_rt::sleep(std::time::Duration::from_millis(150)).await;
+                        let Some(s) = weak.upgrade() else { return };
+                        if me.near_end(&s) {
+                            page += PAGE;
+                        }
+                        continue;
+                    }
+                    let to = (from + CHUNK).min(page);
+                    me.draw(&s, &items, from, to);
+                    from = to;
                 }
             });
         }
@@ -255,6 +286,7 @@ impl Panel for History {
                 super::visit(shell, &url, false);
             }
             Hit::Forget(key) => {
+                self.0.shown.set(self.0.drawn.get());
                 if shell.history_mut().forget(&key) {
                     shell.history_changed();
                     copper_shell_core::cloud::history_forgot(&key);
@@ -309,6 +341,38 @@ impl Panel for History {
 }
 
 impl Inner {
+    /// [`copper_core::history::History::listed`], again only when history
+    /// changed since.
+    fn listed(&self, shell: &Shell) -> Rc<Vec<Trace>> {
+        let generation = shell.history().generation();
+        let mut cached = self.listed.borrow_mut();
+        match &*cached {
+            Some((g, list)) if *g == generation => list.clone(),
+            _ => {
+                let list = Rc::new(shell.history().listed());
+                *cached = Some((generation, list.clone()));
+                list
+            }
+        }
+    }
+
+    /// Whether the list is scrolled to within [`NEAR_END`] of its end.
+    fn near_end(&self, shell: &Shell) -> bool {
+        let Some(list) = self.nodes.get().list else {
+            return false;
+        };
+        shell
+            .view()
+            .chrome()
+            .read(move |ui, _| {
+                ui.tree
+                    .get(list)
+                    .and_then(|n| n.scroll.as_ref())
+                    .is_some_and(|s| s.max() - s.offset() <= NEAR_END)
+            })
+            .unwrap_or(false)
+    }
+
     /// Draw `items[from..to]` (each row's icon looked up just before).
     fn draw(&self, shell: &Shell, items: &Rc<RefCell<Vec<Item>>>, from: usize, to: usize) {
         let Some(list) = self.nodes.get().list else {
@@ -317,6 +381,7 @@ impl Inner {
         {
             let mut all = items.borrow_mut();
             let end = to.min(all.len());
+            self.drawn.set(end);
             for item in &mut all[from.min(end)..end] {
                 if let Item::Row(t, icon) = item {
                     *icon = shell.cached_icon(&t.url);

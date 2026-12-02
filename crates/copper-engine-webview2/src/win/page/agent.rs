@@ -350,6 +350,27 @@ fn geolocate(wv: &Wv, position: Option<GeoPosition>) {
     });
 }
 
+/// Hold `page` at `view` (DIPs) and `prefers-color-scheme` dark or light;
+/// `(None, None)` lets go of both (`PageView::pose`).
+pub(super) fn pose(
+    page: &Rc<PageInner>,
+    view: Option<(f64, f64)>,
+    dark: Option<bool>,
+) -> LocalFuture<Result<()>> {
+    let page = page.clone();
+    Box::pin(async move {
+        let wv = page.view().await?;
+        page.posed.set(view);
+        for (method, params) in crate::cdp::pose_calls(view, dark) {
+            if let Err(e) = cdp::call(&wv.view, method, params).await {
+                page.posed.set(None);
+                return Err(e);
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Print `page` to a PDF at `path`: letter, portrait, with backgrounds.
 pub(super) fn print_pdf(page: &Rc<PageInner>, path: &Path) -> LocalFuture<Result<()>> {
     let page = page.clone();
