@@ -47,6 +47,8 @@ mod features;
 #[cfg(windows)]
 mod find;
 #[cfg(windows)]
+mod folders;
+#[cfg(windows)]
 mod forms;
 #[cfg(windows)]
 mod frame;
