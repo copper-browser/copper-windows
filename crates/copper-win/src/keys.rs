@@ -398,7 +398,12 @@ pub fn command(chord: Chord) -> Option<&'static str> {
 /// palette.
 pub fn shortcut(id: &str) -> Option<String> {
     if let Some(mac) = mac_id(id) {
-        return table().combo(mac).map(ToString::to_string);
+        return TABLE.with(|t| {
+            t.borrow_mut()
+                .get_or_insert_with(|| Table::new(keymap(), BTreeMap::new()))
+                .combo(mac)
+                .map(ToString::to_string)
+        });
     }
     let (_, chords) = BINDINGS.iter().find(|(i, _)| *i == id)?;
     chords.first().map(|c| label(*c))
