@@ -57,6 +57,11 @@ pub(super) fn section(f: &mut Form) {
                     true,
                 );
             }
+            // Mac `AddonsPage`: a developer folder's Reload.
+            _ if a.dev => {
+                sec.button(&title, Some(&detail), "addons.reload", "Reload", false)
+                    .anchor("addons.reload");
+            }
             _ => {
                 sec.note(&title, Some(&detail));
             }
@@ -160,6 +165,11 @@ pub(super) fn act(shell: &Shell, action: &str, value: &str) -> bool {
             crate::settings::changed(shell, "extensions");
         }
         "addons.install" => crate::addons::updates::install(shell),
+        "addons.reload" => {
+            if let Some(v) = crate::addons::view::live() {
+                v.reload();
+            }
+        }
         "addons.toggle" => {
             crate::addons::toggle(shell);
             crate::settings::changed(shell, "extensions");

@@ -245,6 +245,7 @@ pub fn register(shell: &Shell) {
         .into_iter()
         .chain(crate::clear::commands())
         .chain(crate::tidy::commands())
+        .chain(crate::float::commands())
         .chain(crate::folders::commands())
     {
         r.add(c);

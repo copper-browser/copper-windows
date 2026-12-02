@@ -34,6 +34,7 @@ const SHORTCUTS: &[(&str, &[&str])] = &[
     ),
     ("New private tab", &["new-private-tab"]),
     ("New canvas", &["new-canvas"]),
+    ("Little Copper", &["little"]),
     ("Bookmark this page", &["bookmark-page"]),
     ("History", &["show-history"]),
     ("Downloads", &["show-downloads"]),

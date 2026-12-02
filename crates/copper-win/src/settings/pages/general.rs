@@ -241,6 +241,7 @@ impl Page for General {
         .anchor("general.daily")
         .keywords(&daily::KEYWORDS);
 
+        crate::air_traffic::section(shell, &mut f);
         super::downloads::section(shell, &mut f);
 
         let sec = f.section("Moving in");
@@ -325,7 +326,9 @@ impl Page for General {
     }
 
     fn act(&self, shell: &Shell, action: &str, value: &str) {
-        if super::downloads::act(shell, action, value) {
+        if super::downloads::act(shell, action, value)
+            || crate::air_traffic::act(shell, action, value)
+        {
             return;
         }
         match action {

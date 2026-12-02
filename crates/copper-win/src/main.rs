@@ -31,6 +31,8 @@ mod actions;
 #[cfg(windows)]
 mod agents;
 #[cfg(windows)]
+mod air_traffic;
+#[cfg(windows)]
 mod app;
 mod canvas;
 #[cfg(windows)]
@@ -47,6 +49,8 @@ mod features;
 #[cfg(windows)]
 mod find;
 #[cfg(windows)]
+mod float;
+#[cfg(windows)]
 mod folders;
 #[cfg(windows)]
 mod forms;
@@ -56,6 +60,9 @@ mod frame;
 mod freeze;
 #[cfg(windows)]
 mod instance;
+#[cfg(windows)]
+mod little;
+mod miniplayer;
 mod palette;
 mod panels;
 mod peek;
@@ -65,6 +72,8 @@ mod platform;
 #[cfg(windows)]
 mod reader;
 mod self_update;
+#[cfg(windows)]
+mod session_restore;
 mod settings;
 #[cfg(windows)]
 mod signins;
@@ -80,6 +89,7 @@ mod update_selftest;
 mod updates;
 #[cfg(windows)]
 mod view;
+mod whatsnew;
 
 fn main() {
     perf::mark_process_start();
