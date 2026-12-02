@@ -50,7 +50,7 @@ impl Page for Tabs {
         f.section("Layout")
             .switch(
                 "Tabs in a sidebar",
-                Some("Down the left instead of across the top. Drag its edge to resize."),
+                Some("Down the side instead of across the top. Drag its edge to resize."),
                 "sidebar",
                 side,
             )

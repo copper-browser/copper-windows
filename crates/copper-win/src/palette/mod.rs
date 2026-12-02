@@ -13,7 +13,7 @@ pub mod symbols;
 #[cfg(windows)]
 pub mod emoji;
 #[cfg(windows)]
-mod live;
+pub(crate) mod live;
 #[cfg(windows)]
 pub mod spaces;
 #[cfg(windows)]

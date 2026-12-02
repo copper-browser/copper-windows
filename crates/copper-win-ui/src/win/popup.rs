@@ -492,6 +492,8 @@ impl Ui {
         if msg == WM_GETOBJECT {
             return self.popup_object(hwnd, wp, lp);
         }
+        // The chrome's scale (its zoom with the monitor's), as the menu drew.
+        let s = self.scale();
         let Some(m) = self.menu.as_mut().filter(|m| m.hwnd() == hwnd) else {
             return match msg {
                 WM_NCHITTEST => Some(LRESULT(HTTRANSPARENT as isize)),
@@ -499,7 +501,6 @@ impl Ui {
                 _ => None,
             };
         };
-        let s = self.dpi as f32 / 96.0;
         let local = |lp: LPARAM| {
             let x = (lp.0 & 0xffff) as i16 as f32;
             let y = ((lp.0 >> 16) & 0xffff) as i16 as f32;

@@ -32,6 +32,7 @@ pub mod card;
 pub mod column;
 pub mod doors;
 pub mod drag;
+pub mod edge;
 pub mod events;
 pub mod glyph;
 pub mod images;
@@ -77,6 +78,12 @@ pub struct State {
     pub side: bool,
     /// The column folded away (`Ctrl+S`, the Mac's `⌘S`).
     pub folded: bool,
+    /// The column down the right edge (`sidebar.right`).
+    pub right: bool,
+    /// The margin round the page (`page.frame`).
+    pub frame: copper_core::settings::PageFrameSize,
+    /// The column's width (`sidebar.width`).
+    pub width: f32,
     /// A page is full screen: the chrome steps away.
     pub immersed: bool,
     /// F11: the window fills the monitor, its chrome kept (but no band for

@@ -112,6 +112,9 @@ pub struct Ui {
     /// The window's ground is black (a page has the screen).
     blackout: bool,
     pub(super) dpi: u32,
+    /// The chrome drawn larger or smaller than the monitor's scale
+    /// (Settings › Interface size); pages keep their own zoom.
+    zoom: f32,
     pub(super) size: Size,
     pub(super) active: bool,
     pub(super) focused_window: bool,
@@ -213,6 +216,7 @@ impl Ui {
             fullscreen: false,
             blackout: false,
             dpi,
+            zoom: 1.0,
             size: Size::ZERO,
             active: true,
             focused_window: false,
@@ -270,7 +274,23 @@ impl Ui {
 
     /// Physical pixels per DIP.
     pub fn scale(&self) -> f32 {
-        self.dpi as f32 / 96.0
+        self.dpi as f32 / 96.0 * self.zoom
+    }
+
+    /// Draw the chrome `zoom` times its size (0.5–2; 1 is the monitor's
+    /// own scale). Hosted pages are told the monitor's scale only, so
+    /// their text stays the size the page and its zoom make it.
+    pub fn set_zoom(&mut self, zoom: f32) {
+        let zoom = zoom.clamp(0.5, 2.0);
+        if (zoom - self.zoom).abs() < 0.001 {
+            return;
+        }
+        self.zoom = zoom;
+        self.scene.set_scale(self.scale());
+        self.sync_client_size();
+        self.tree.mark_layout();
+        self.tree.mark_visuals();
+        self.events.push_back(Event::ScaleChanged(self.scale()));
     }
 
     /// The client area in DIPs.
@@ -967,6 +987,7 @@ impl Ui {
     /// Tell each slot where it is, how big, and whether it shows.
     fn tell_slots(&mut self) {
         let s = self.scale();
+        let raster = self.dpi as f32 / 96.0;
         for (&id, (h, told)) in self.slots.iter_mut() {
             let r = self.tree.visible_rect(id);
             let shown = self.tree.is_shown(id) && !r.is_empty();
@@ -989,9 +1010,9 @@ impl Ui {
                 told.visible = Some(shown);
                 h.set_visible(shown);
             }
-            if told.scale != Some(s) {
-                told.scale = Some(s);
-                h.set_scale(f64::from(s));
+            if told.scale != Some(raster) {
+                told.scale = Some(raster);
+                h.set_scale(f64::from(raster));
             }
         }
     }

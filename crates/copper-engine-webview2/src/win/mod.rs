@@ -15,6 +15,7 @@ pub(crate) mod file_dialog;
 pub(crate) mod loader;
 pub(crate) mod page;
 pub(crate) mod paths;
+pub mod process;
 pub(crate) mod profile;
 pub(crate) mod save_dialog;
 pub(crate) mod schemes;

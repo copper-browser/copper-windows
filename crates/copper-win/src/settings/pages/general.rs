@@ -14,7 +14,7 @@ use crate::platform::Shell;
 use crate::settings::Page;
 use crate::settings::form::{Form, Tone};
 use copper_core::search::{self, ENGINES};
-use copper_core::settings::{Look, keys};
+use copper_core::settings::{InterfaceSize, Look, PageFrameSize, keys};
 use copper_shell_core::daily;
 use copper_shell_core::forms::rt;
 use std::cell::RefCell;
@@ -166,7 +166,7 @@ impl Page for General {
     }
 
     fn draw(&self, shell: &Shell) -> Form {
-        let (look, engine, custom, suggest, daily_url) = {
+        let (look, engine, custom, suggest, daily_url, right, size, frame) = {
             let s = shell.settings();
             let daily_url = s.string(keys::DAILY_URL).unwrap_or_default().to_string();
             let custom = s
@@ -181,6 +181,9 @@ impl Page for General {
                 picked.then_some(custom),
                 s.search_suggest(),
                 daily_url,
+                s.sidebar_right(),
+                s.interface_size(),
+                s.page_frame(),
             )
         };
         let places = shell.history().len();
@@ -223,7 +226,80 @@ impl Page for General {
             &[("light", "Light"), ("dark", "Dark"), ("system", "System")],
             look.as_str(),
         )
-        .anchor("general.appearance");
+        .anchor("general.appearance")
+        .keywords(&[
+            "dark mode",
+            "light mode",
+            "theme",
+            "night mode",
+            "colour scheme",
+            "color scheme",
+            "system appearance",
+        ]);
+        // Mac copper-browser/Copper#228: how the window looks, in one place.
+        sec.switch(
+            "Sidebar on the right",
+            Some("The tabs down the right edge, the page on the left"),
+            "sidebar-right",
+            right,
+        )
+        .anchor("general.side")
+        .keywords(&[
+            "sidebar position",
+            "right side",
+            "right sidebar",
+            "left sidebar",
+            "sidebar side",
+            "flip sidebar",
+            "mirror",
+            "left handed",
+        ]);
+        let sizes: Vec<(&str, &str)> = InterfaceSize::ALL
+            .iter()
+            .map(|z| (z.as_str(), z.title()))
+            .collect();
+        sec.choice(
+            "Interface size",
+            Some("The sidebar's rows, titles and icons, the tab strip and the rest of Copper's own. Pages keep their own zoom (Ctrl+=)."),
+            "interface-size",
+            &sizes,
+            size.as_str(),
+        )
+        .anchor("general.size")
+        .keywords(&[
+            "interface size",
+            "ui scale",
+            "text size",
+            "font size",
+            "bigger text",
+            "larger text",
+            "smaller text",
+            "zoom interface",
+            "scale",
+            "accessibility",
+        ]);
+        let frames: Vec<(&str, &str)> = PageFrameSize::ALL
+            .iter()
+            .map(|f| (f.as_str(), f.title()))
+            .collect();
+        sec.choice(
+            "Page frame",
+            Some("The room round the page: the default margin, a thin one, or none, edge to edge"),
+            "page-frame",
+            &frames,
+            frame.as_str(),
+        )
+        .anchor("general.frame")
+        .keywords(&[
+            "page frame",
+            "frame thickness",
+            "margin",
+            "border",
+            "borderless",
+            "edge to edge",
+            "padding",
+            "card",
+        ]);
         not_yet(
             sec,
             "Correct spelling as you type",
@@ -342,6 +418,19 @@ impl Page for General {
             "look" => {
                 if let Some(l) = Look::parse(value) {
                     shell.set_look(l);
+                }
+            }
+            "sidebar-right" => shell.set_sidebar_right(super::on(value)),
+            "interface-size" => {
+                if let Some(z) = InterfaceSize::parse(value) {
+                    shell.update_settings(|s| s.set_interface_size(z));
+                    shell.relayout();
+                }
+            }
+            "page-frame" => {
+                if let Some(f) = PageFrameSize::parse(value) {
+                    shell.update_settings(|s| s.set_page_frame(f));
+                    shell.relayout();
                 }
             }
             "move-in" => crate::settings::movein::open(shell),
