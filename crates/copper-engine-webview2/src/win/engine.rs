@@ -418,7 +418,23 @@ impl Engine for WebView2Engine {
         id: &str,
         rules_json: &str,
     ) -> LocalFuture<Result<WebView2ContentFilter>> {
-        com::ready(self.inner.filters.compile(id, rules_json))
+        // Off the UI thread: the big lists take a few hundred ms to convert.
+        let store = self.inner.filters.clone();
+        let (id, json) = (id.to_owned(), rules_json.to_owned());
+        Box::pin(async move {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let (s, i) = (store.clone(), id.clone());
+            std::thread::Builder::new()
+                .name("copper-filter".into())
+                .spawn(move || {
+                    let _ = tx.send(s.write(&i, &json));
+                })
+                .map_err(|e| EngineError::ContentFilter(e.to_string()))?;
+            let version = rx
+                .await
+                .map_err(|_| EngineError::ContentFilter(format!("compiling {id:?} stopped")))??;
+            Ok(store.handle(&id, version))
+        })
     }
 
     fn load_content_filter(&self, id: &str) -> LocalFuture<Result<Option<WebView2ContentFilter>>> {

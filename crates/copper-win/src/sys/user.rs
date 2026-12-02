@@ -3,6 +3,7 @@
 use super::from_wide;
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
+use windows::Win32::System::SystemInformation::{GetVersionExW, OSVERSIONINFOW};
 use windows::Win32::System::WindowsProgramming::GetUserNameW;
 use windows::core::PWSTR;
 
@@ -74,6 +75,24 @@ fn split_multi(buf: &[u16]) -> Vec<String> {
         .take_while(|s| !s.is_empty())
         .map(String::from_utf16_lossy)
         .collect()
+}
+
+/// Windows as the daily ping names it (`windows-10.0.26100`; Windows 11 is
+/// 10.0 with a build of 22000 or more). The manifest's `supportedOS` makes
+/// `GetVersionExW` tell the truth.
+pub fn ping_os() -> String {
+    let mut v = OSVERSIONINFOW {
+        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `v` is an OSVERSIONINFOW with its size set.
+    match unsafe { GetVersionExW(&mut v) } {
+        Ok(()) => format!(
+            "windows-{}.{}.{}",
+            v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber
+        ),
+        Err(_) => "windows".into(),
+    }
 }
 
 #[cfg(test)]
