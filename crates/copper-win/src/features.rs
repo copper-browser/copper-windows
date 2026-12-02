@@ -14,6 +14,9 @@ use std::rc::Rc;
 pub fn register(shell: &Shell) {
     shield::start(shell);
     crate::perf::step("f:shield");
+    // The anonymous daily ping (Mac `Ping.start`): never in a test world or
+    // a debug build.
+    copper_shell_core::ping::start(shell, crate::sys::user::ping_os());
     curtain::start(shell);
     // The hide-anything picker's state shows in the palette's offers; a
     // change redraws the chrome that reads it.

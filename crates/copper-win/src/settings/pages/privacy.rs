@@ -1,8 +1,13 @@
 //! Privacy (`Settings.swift` 486–515, `PrivacySettings.swift`): blocking
-//! ads and trackers, site permissions, and clearing what sites keep.
+//! ads and trackers, site permissions, the daily ping, and clearing what
+//! sites keep.
 //!
-//! The shield's switch says what is really happening: when its block list
+//! The shield's switch says what is really happening: when a block list
 //! couldn't be built, the card says why and nothing claims to be blocked.
+//! Under it, one switch per kind of list (Ads, Trackers, Cookie banners,
+//! Regional lists) and your own filters: a list's address and rules, kept
+//! only once Save is pressed (Mac `ShieldListLines`). The rules field is one
+//! line: rules are separated by spaces, as a pasted list arrives.
 //! History and cookies are cleared only after a yes in the window's
 //! question bar; the cache clears at once. Cookies and the cache are
 //! cleared in every profile's jar, the default one too; saved passwords
@@ -15,6 +20,70 @@ use crate::settings::Page;
 use crate::settings::form::{Form, Tone};
 use copper_engine::{Engine, Profile, WebsiteDataKinds};
 use copper_shell_core::{Question, ShellView, shield};
+use copper_shield::lists::{self, Kind};
+use std::cell::RefCell;
+
+/// Your own filters while they are edited, before Save: (rules, address);
+/// and the note Save left (lines skipped, the list didn't download).
+#[derive(Default)]
+struct Custom {
+    editing: Option<(String, String)>,
+    note: Option<String>,
+}
+
+thread_local! {
+    static CUSTOM: RefCell<Custom> = RefCell::default();
+}
+
+/// The fields' text: what is being typed, else what is kept.
+fn custom_fields(shell: &Shell) -> (String, String) {
+    CUSTOM
+        .with(|c| c.borrow().editing.clone())
+        .unwrap_or_else(|| {
+            let s = shell.settings();
+            (
+                s.shield_custom_rules()
+                    .split('\n')
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                s.shield_custom_url().to_string(),
+            )
+        })
+}
+
+/// Redraw the page once the lists being compiled have arrived.
+fn redraw_when_ready(shell: &Shell) {
+    let weak = shell.downgrade();
+    copper_win_rt::spawn_local(async move {
+        for _ in 0..600 {
+            copper_win_rt::sleep(std::time::Duration::from_millis(100)).await;
+            if !shield::busy::<Win>() {
+                break;
+            }
+        }
+        if let Some(s) = weak.upgrade() {
+            redraw(&s, "privacy");
+        }
+    });
+}
+
+/// Save your own filters (Mac `ShieldListLines.save`).
+fn save_custom(shell: &Shell) {
+    let (rules, url) = custom_fields(shell);
+    let rules = lists::rules_from_line(&rules);
+    let note = shield::save_custom::<Win>(shell, &rules, &url, |s, trouble| {
+        if let Some(t) = trouble {
+            CUSTOM.with(|c| c.borrow_mut().note = Some(t));
+        }
+        redraw_when_ready(s);
+    });
+    CUSTOM.with(|c| {
+        let mut c = c.borrow_mut();
+        c.editing = None;
+        c.note = note;
+    });
+    redraw_when_ready(shell);
+}
 
 /// Privacy: the shield, permissions, and clearing what sites keep.
 pub(super) struct Privacy;
@@ -107,7 +176,7 @@ impl Page for Privacy {
         "Privacy"
     }
     fn blurb(&self) -> &'static str {
-        "Blocking ads and trackers, site permissions, and clearing what sites keep."
+        "Blocking ads and trackers, site permissions, the daily ping, and clearing what sites keep."
     }
     fn glyph(&self) -> char {
         glyph::SHIELD
@@ -155,13 +224,97 @@ impl Page for Privacy {
             _ => {}
         }
 
+        if enabled {
+            // Mac `ShieldListLines`: the lists under the main switch.
+            for kind in [Kind::Ads, Kind::Trackers, Kind::Cookies, Kind::Regional] {
+                sec.switch(
+                    kind.title(),
+                    Some(&shield::kind_detail::<Win>(kind)),
+                    &format!("kind-{}", kind.key()),
+                    shield::kind_on::<Win>(shell, kind),
+                )
+                .anchor(&format!("privacy.shield.{}", kind.key()));
+            }
+            let (rules, url) = custom_fields(shell);
+            let note = CUSTOM.with(|c| c.borrow().note.clone());
+            sec.button(
+                Kind::Custom.title(),
+                Some(
+                    &note
+                        .clone()
+                        .unwrap_or_else(|| shield::custom_detail::<Win>(shell)),
+                ),
+                "custom-save",
+                "Save",
+                false,
+            )
+            .anchor("privacy.shield.custom")
+            .keywords(&[
+                "custom filters",
+                "filter list",
+                "my filters",
+                "ublock filters",
+                "block rules",
+                "subscribe",
+            ]);
+            if note.is_some() {
+                sec.tone(Tone::Error);
+            }
+            sec.field(
+                "Filter list address",
+                None,
+                "custom-url",
+                &url,
+                "A filter list's address (https://…)",
+            )
+            .on_submit("custom-save", None);
+            sec.field(
+                "Rules",
+                Some("||host^, a host, ##selector, site.com##selector — spaces between"),
+                "custom-rules",
+                &rules,
+                "||ads.example.com^   ##.banner   example.com##.popup",
+            )
+            .on_submit("custom-save", None)
+            .mono();
+        }
+
         let sec = f.section("Permissions");
-        super::not_yet(
-            sec,
+        sec.button(
             "Camera and microphone",
-            "Each site asks every time — Copper for Windows keeps no choices to forget",
+            Some("What each site was allowed or refused"),
+            "forget-capture",
+            "Forget choices",
+            false,
         )
-        .anchor("privacy.capture");
+        .anchor("privacy.capture")
+        .keywords(&[
+            "permissions",
+            "webcam",
+            "mic",
+            "site permissions",
+            "forget choices",
+        ]);
+
+        // Mac `Fork/Ping.swift`.
+        let sec = f.section("Usage");
+        sec.switch(
+            "Send an anonymous daily ping",
+            Some("Once a day: Copper version, Windows version, processor. No ID, no addresses"),
+            "ping",
+            shell.settings().pings(),
+        )
+        .anchor("privacy.ping")
+        .keywords(&[
+            "telemetry",
+            "analytics",
+            "usage",
+            "ping",
+            "statistics",
+            "stats",
+            "phone home",
+            "active users",
+        ]);
 
         let sec = f.section("Clear browsing data");
         sec.button(
@@ -194,6 +347,21 @@ impl Page for Privacy {
     fn act(&self, shell: &Shell, action: &str, value: &str) {
         match action {
             "shield" => shield::set_enabled::<Win>(shell, on(value)),
+            "ping" => shell.update_settings(|s| s.set_pings(on(value))),
+            "forget-capture" => crate::chrome::permit::forget_capture(shell),
+            "custom-url" | "custom-rules" => CUSTOM.with(|c| {
+                let fields = custom_fields(shell);
+                let mut c = c.borrow_mut();
+                let (rules, url) = c.editing.get_or_insert(fields);
+                *(if action == "custom-url" { url } else { rules }) = value.to_string();
+            }),
+            "custom-save" => save_custom(shell),
+            kind if kind.starts_with("kind-") => {
+                if let Some(k) = Kind::from_key(&kind["kind-".len()..]) {
+                    shield::set_kind::<Win>(shell, k, on(value));
+                    redraw_when_ready(shell);
+                }
+            }
             "retry" => {
                 shield::retry::<Win>(shell);
                 let weak = shell.downgrade();

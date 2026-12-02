@@ -247,7 +247,7 @@ impl Page for General {
         let sec = f.section("Moving in");
         sec.button(
             "Move in from another browser",
-            Some("Tabs, bookmarks and history from Chrome, Edge, Brave, Vivaldi or Arc — and passwords from a CSV they export"),
+            Some("Tabs, bookmarks and history from Chrome, Edge, Brave, Vivaldi, Opera, Arc, Firefox, Zen and more — and passwords from a CSV they export"),
             "move-in",
             "Move in…",
             true,
