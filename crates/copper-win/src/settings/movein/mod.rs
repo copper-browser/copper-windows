@@ -8,7 +8,9 @@
 //! shows where its export is (`passwords_csv::export_hint`) before the
 //! file is chosen, and Bring it over waits for the file. What Copper for
 //! Windows can't bring yet (passkeys, sign-ins, site data, extensions) is
-//! said once, faded. When tabs or bookmarks came from Chrome, the finished
+//! said once, faded; after an Arc move, so are the Air Traffic Control
+//! rules and archived tabs that stay in Arc (Mac Copper#218 brings them;
+//! not brought over yet). When tabs or bookmarks came from Chrome, the finished
 //! sheet offers "Open the Chrome guide" (Mac Flow; shell-core's
 //! `canvas::land_chrome_canvas`).
 //!
@@ -25,7 +27,7 @@ use crate::chrome::glyph;
 use crate::panels::{self, Panel, plate::Plate};
 use crate::platform::Shell;
 use copper_import::passwords_csv::{PasswordsVia, passwords_via};
-use copper_import::{Browser, ProfileInfo};
+use copper_import::{Browser, BrowserKind, ProfileInfo};
 use copper_shell_core::forms::rt;
 use copper_win_ui::win::Ui;
 use copper_win_ui::{Menu, NodeId, Point, Token, Trim};
@@ -68,6 +70,8 @@ struct State {
     steps: Vec<(Kind, Step)>,
     /// Tabs or bookmarks came from Chrome: "Open the Chrome guide".
     guide: Guide,
+    /// After an Arc move: what of Arc stays there, in a line.
+    stays: Option<String>,
 }
 
 /// The Chrome guide's button on the finished sheet (Mac Flow).
@@ -247,11 +251,23 @@ impl MoveIn {
                 came += n;
                 set_step(&s, kind, step);
             }
+            let stays = if choice.browser.kind == BrowserKind::Arc {
+                let root = choice.browser.root.clone();
+                rt::blocking(move || {
+                    copper_import::arc::folder(&root).map(|f| copper_import::arc::read(&f))
+                })
+                .await
+                .flatten()
+                .and_then(|r| body::arc_stays(&r))
+            } else {
+                None
+            };
             if let Some(s) = weak.upgrade()
                 && let Some(m) = sheet(&s)
             {
                 let mut st = m.st.borrow_mut();
                 st.phase = Phase::Done;
+                st.stays = stays;
                 if choice.browser.name == "Chrome" && came > 0 {
                     st.guide = Guide::Offered;
                 }
@@ -322,7 +338,7 @@ impl Panel for MoveIn {
         ui.tree.add(
             p.body,
             copper_win_ui::Node::text(
-                "Bring your tabs, bookmarks and history over from Chrome, Edge, Brave, Vivaldi or Arc — and passwords from a CSV it exports. Nothing in the other browser changes.",
+                "Bring your tabs, bookmarks and history over from Chrome, Edge, Brave, Vivaldi, Opera, Helium, Comet, Arc, Firefox or Zen — and passwords from a CSV it exports. Nothing in the other browser changes.",
                 13.0,
             )
             .ink(Token::Muted)

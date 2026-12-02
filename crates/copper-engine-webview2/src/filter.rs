@@ -4,8 +4,7 @@
 //! ```text
 //! <content-filter-dir>/<id>/manifest.json   MV3 manifest (DNR + content scripts)
 //!                          /rules.json      static declarativeNetRequest ruleset
-//!                          /hide-<n>.css    hide-element style sheets
-//!                          /source.json     the WebKit list it was compiled from
+//!                          /hide.js         element hiding (content script)
 //! ```
 //!
 //! A filter is written to a sibling temporary folder and renamed into place,
@@ -110,21 +109,41 @@ impl FilterStore {
         self.root.join(id)
     }
 
-    /// Compile `rules_json` and store it under `id`, replacing any older one.
+    /// Compile `rules_json` and store it under `id`, replacing any older one
+    /// (the engine does [`FilterStore::write`] on a thread of its own).
+    #[cfg(test)]
     pub(crate) fn compile(&self, id: &str, rules_json: &str) -> Result<WebView2ContentFilter> {
+        let version = self.write(id, rules_json)?;
+        Ok(self.handle(id, version))
+    }
+
+    /// [`FilterStore::compile`]'s work, answering the version: no `Rc`, so
+    /// it can run on a thread of its own (the ads list is 16 MB of JSON).
+    pub(crate) fn write(&self, id: &str, rules_json: &str) -> Result<u64> {
         check_id(id)?;
         let compiled = dnr::compile(rules_json)
             .map_err(|e| EngineError::ContentFilter(format!("compile {id:?}: {e}")))?;
+        let hide = compiled.hiding.script();
+        tracing::info!(
+            "content filter {id}: {} network rules, {} hiding sheets ({} KB), {} left out{}",
+            compiled.rules.len(),
+            compiled.hiding.generic.len() + compiled.hiding.sheets.len(),
+            hide.as_ref().map_or(0, |h| h.len() / 1024),
+            compiled.skipped.len(),
+            compiled
+                .skipped
+                .first()
+                .map(|w| format!(" (first: {w})"))
+                .unwrap_or_default()
+        );
         for why in &compiled.skipped {
-            tracing::info!("content filter {id}: {why}");
+            tracing::debug!("content filter {id}: {why}");
         }
-        let rules = serde_json::to_string_pretty(&compiled.rules)
+        let rules = serde_json::to_string(&compiled.rules)
             .map_err(|e| EngineError::ContentFilter(e.to_string()))?;
         let mut hash_input = rules.clone();
-        for s in &compiled.styles {
-            hash_input.push_str(&s.css);
-            hash_input.push_str(&s.matches.join(","));
-            hash_input.push_str(&s.exclude.join(","));
+        if let Some(h) = &hide {
+            hash_input.push_str(h);
         }
         let manifest = compiled.manifest(id, fnv1a64(hash_input.as_bytes()));
         let version = version_of(&manifest);
@@ -144,9 +163,8 @@ impl FilterStore {
         let written = (|| {
             write("manifest.json", &manifest)?;
             write("rules.json", &rules)?;
-            write("source.json", rules_json)?;
-            for (i, s) in compiled.styles.iter().enumerate() {
-                write(&format!("hide-{i}.css"), &s.css)?;
+            if let Some(h) = &hide {
+                write("hide.js", h)?;
             }
             Ok::<(), EngineError>(())
         })();
@@ -162,7 +180,7 @@ impl FilterStore {
             let _ = std::fs::remove_dir_all(&tmp);
             io("store", &dest, e)
         })?;
-        Ok(self.handle(id, version))
+        Ok(version)
     }
 
     /// A stored filter, or `None` when `id` was never compiled.
@@ -194,7 +212,7 @@ impl FilterStore {
         }
     }
 
-    fn handle(&self, id: &str, version: u64) -> WebView2ContentFilter {
+    pub(crate) fn handle(&self, id: &str, version: u64) -> WebView2ContentFilter {
         WebView2ContentFilter {
             inner: Rc::new(FilterInner {
                 id: id.to_owned(),
@@ -274,7 +292,7 @@ mod tests {
         let f = store.compile(&list.id, &list.json).unwrap();
         assert_eq!(f.id(), list.id);
         assert_eq!(f.dir(), root.join(&list.id));
-        for file in ["manifest.json", "rules.json", "source.json", "hide-0.css"] {
+        for file in ["manifest.json", "rules.json", "hide.js"] {
             assert!(f.dir().join(file).is_file(), "{file}");
         }
         let manifest: serde_json::Value =
@@ -287,7 +305,7 @@ mod tests {
         // Recompiling the same id replaces it in place.
         let g = store.compile(&list.id, "[]").unwrap();
         assert_ne!(g.version(), f.version());
-        assert!(!g.dir().join("hide-0.css").exists());
+        assert!(!g.dir().join("hide.js").exists());
         // Nothing temporary is left behind.
         let leftovers: Vec<_> = std::fs::read_dir(&root)
             .unwrap()

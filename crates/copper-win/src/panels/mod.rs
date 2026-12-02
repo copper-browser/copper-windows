@@ -39,6 +39,8 @@ mod host;
 pub mod peek;
 #[cfg(windows)]
 pub mod plate;
+#[cfg(windows)]
+pub mod tasks;
 
 // What they work out, platform-free (and tested on any host).
 mod ring;

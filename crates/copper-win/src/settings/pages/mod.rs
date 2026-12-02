@@ -3,8 +3,8 @@
 //! (`settings::index::GROUPS`), so the order here doesn't matter.
 //!
 //! One file per page so each can be owned and changed on its own. A page
-//! another worker adds is one `mod` line and one `vec!` line here. Ten
-//! pages, as the Mac's since Copper#115: Downloads is a section of General,
+//! another worker adds is one `mod` line and one `vec!` line here. Eleven
+//! pages, as the Mac's since Copper#224 added Shortcuts: Downloads is a section of General,
 //! Addons of Extensions, Updates of About (their files draw the section
 //! and hear its actions); Labs is gone, and Voice is a line on
 //! Intelligence.
@@ -27,6 +27,7 @@ mod general;
 mod intelligence;
 mod passwords;
 mod privacy;
+pub mod shortcuts;
 mod space_page;
 mod spaces;
 mod tabs;
@@ -39,6 +40,7 @@ pub fn all() -> Vec<Rc<dyn Page>> {
         Rc::new(tabs::Tabs),
         Rc::new(spaces::Spaces),
         Rc::new(extensions::Extensions),
+        Rc::new(shortcuts::Shortcuts),
         Rc::new(intelligence::Intelligence),
         Rc::new(passwords::Passwords),
         Rc::new(privacy::Privacy),

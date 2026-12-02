@@ -50,7 +50,7 @@ impl Page for Tabs {
         f.section("Layout")
             .switch(
                 "Tabs in a sidebar",
-                Some("Down the left instead of across the top. Drag its edge to resize."),
+                Some("Down the side instead of across the top. Drag its edge to resize."),
                 "sidebar",
                 side,
             )
@@ -89,7 +89,7 @@ impl Page for Tabs {
         // Mac `BigPinsLine` (Fork/PinsAwake.swift); the rule is shell-core's `pins`.
         sec.switch(
             "Let big pins sleep",
-            Some("A pinned page over 300 MB that you haven't looked at for two hours sleeps, and comes back under its last picture. Turn it off and pins never sleep."),
+            Some("When your PC runs short of memory, a pinned page over 300 MB that you haven't looked at for two hours sleeps, and comes back under its last picture. Turn it off and pins never sleep."),
             "pins.sleep",
             big_pins,
         )

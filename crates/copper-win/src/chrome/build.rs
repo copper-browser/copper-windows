@@ -30,6 +30,10 @@ pub struct Ids {
     pub well: NodeId,
     /// The band's door that brings a folded column back.
     pub unfold: NodeId,
+    /// Over the column on the right: the caption buttons' room there.
+    pub cap: NodeId,
+    /// The column's page-side edge: drag to resize it.
+    pub edge: NodeId,
     /// Where a panel's plate goes (`crate::panels`).
     pub plates: NodeId,
 }
@@ -47,6 +51,35 @@ pub fn build(ui: &mut Ui) -> State {
     // take its height.
     let body = ui.tree.add(frame, Node::row().grow(1.0).shrink(1.0));
     let column = column::build(ui, body);
+    // On the right, the caption buttons sit over the column's top: their
+    // row goes first (the page's band is the same row on its side).
+    let cap = ui.tree.insert(
+        column.side,
+        0,
+        Node::new()
+            .height(metrics::BARE)
+            .shrink(0.0)
+            .drag()
+            .hidden(true)
+            .role(Role::TitleBar),
+    );
+    // The column's edge beside the page: drag to make it wider or narrower
+    // (Mac `Metrics.sideMin`…`sideMax`).
+    let edge = ui.tree.add(
+        column.side,
+        Node::new()
+            .absolute(Abs {
+                left: None,
+                top: Some(0.0),
+                right: Some(0.0),
+                bottom: Some(0.0),
+            })
+            .width(EDGE_GRIP)
+            .cursor(copper_win_ui::Cursor::ResizeEw)
+            .hit()
+            .layer()
+            .role(Role::None),
+    );
     let page = ui.tree.add(body, Node::column().grow(1.0));
     let band = ui.tree.add(
         page,
@@ -88,6 +121,8 @@ pub fn build(ui: &mut Ui) -> State {
             band,
             well,
             unfold,
+            cap,
+            edge,
             plates,
         },
         column,
@@ -101,6 +136,9 @@ pub fn build(ui: &mut Ui) -> State {
         menus: menus::Menus::default(),
         side: true,
         folded: false,
+        right: false,
+        frame: copper_core::settings::PageFrameSize::Standard,
+        width: metrics::SIDE,
         immersed: false,
         full: false,
         find: None,
@@ -108,6 +146,9 @@ pub fn build(ui: &mut Ui) -> State {
         welcome: None,
     }
 }
+
+/// How wide the column's draggable edge is.
+pub const EDGE_GRIP: f32 = 5.0;
 
 /// A square glyph button in the column's ink, lighting on hover, with a
 /// tooltip. Returns the button and its glyph.

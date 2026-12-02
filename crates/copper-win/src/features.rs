@@ -14,6 +14,9 @@ use std::rc::Rc;
 pub fn register(shell: &Shell) {
     shield::start(shell);
     crate::perf::step("f:shield");
+    // The anonymous daily ping (Mac `Ping.start`): never in a test world or
+    // a debug build.
+    copper_shell_core::ping::start(shell, crate::sys::user::ping_os());
     curtain::start(shell);
     // The hide-anything picker's state shows in the palette's offers; a
     // change redraws the chrome that reads it.
@@ -100,6 +103,8 @@ fn page_commands(shell: &Shell) {
 pub fn page_created(shell: &Shell, id: &TabId, page: &WebView2Page) {
     shield::protect(shell, page);
     curtain::dress(shell, id, page);
+    // Alt+click on a link: a new pane beside (Mac ⌥-click).
+    copper_shell_core::split::dress(page);
     crate::panels::peek::dress(shell, id, page);
     crate::reader::forget(id);
     let mut events = page.events();
@@ -117,6 +122,13 @@ pub fn page_created(shell: &Shell, id: &TabId, page: &WebView2Page) {
             match ev {
                 PageEvent::ScriptMessage { name, body } if name == curtain::HANDLER => {
                     curtain::message(&shell, &tab, &body);
+                }
+                PageEvent::ScriptMessage { name, body }
+                    if name == copper_shell_core::split::ALT_CLICK =>
+                {
+                    if let Some(url) = copper_shell_core::split::alt_clicked(&body) {
+                        shell.split_link(&tab, &url);
+                    }
                 }
                 PageEvent::ScriptMessage { name, body }
                     if name == copper_shell_core::peek::HANDLER =>

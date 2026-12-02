@@ -396,6 +396,7 @@ pub fn register(shell: &Shell) {
     bookmarks::register(shell);
     downloads::register(shell);
     hidden::register(shell);
+    super::tasks::register(shell);
     peek::register(shell);
 }
 
