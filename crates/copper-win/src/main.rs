@@ -47,6 +47,8 @@ mod features;
 #[cfg(windows)]
 mod find;
 #[cfg(windows)]
+mod float;
+#[cfg(windows)]
 mod forms;
 #[cfg(windows)]
 mod frame;
@@ -54,6 +56,7 @@ mod frame;
 mod freeze;
 #[cfg(windows)]
 mod instance;
+mod miniplayer;
 mod palette;
 mod panels;
 mod peek;
@@ -78,6 +81,7 @@ mod update_selftest;
 mod updates;
 #[cfg(windows)]
 mod view;
+mod whatsnew;
 
 fn main() {
     perf::mark_process_start();

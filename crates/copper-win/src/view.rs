@@ -320,6 +320,8 @@ impl WinView {
             } else {
                 st.strip.sync(ui, &mut st.images, &model);
             }
+            crate::whatsnew::sync(ui, st, model.news.as_deref());
+            st.column.sync_cards(ui);
             st.images.sweep(ui);
         });
         let title = match title {
@@ -355,6 +357,7 @@ impl ShellView<Win> for WinView {
     }
 
     fn show_tab(&self, shell: &Shell, tab: Option<&TabId>) {
+        crate::float::showing(shell, tab);
         if let Some(slot) = tab.and_then(|t| shell.slot(t)) {
             slot.frame.picked();
         }

@@ -1,6 +1,7 @@
 //! The first time (`Welcome.swift` `WelcomePanel`): four short pages over
-//! the whole window — what this is, what to bring over, how to hold it,
-//! and whether links from other apps should come here. Nothing is asked
+//! the whole window — what this is, what to bring over, a look to pick
+//! (light or dark, the space's colour, where the tabs go:
+//! copper-browser/Copper#223), and whether links from other apps should come here. Nothing is asked
 //! twice, every page can be skipped, and `welcomed` is written only by
 //! Skip or Start browsing.
 //!
@@ -20,7 +21,8 @@
 use super::bring;
 use super::glyph;
 use crate::platform::Shell;
-use copper_core::settings::TabsPosition;
+use copper_core::settings::{Look, TabsPosition};
+use copper_shell_core::spaces::colour::{SpaceColour, Theme};
 use copper_win_ui::input::{Key, Mods};
 use copper_win_ui::tokens::motion;
 use copper_win_ui::win::Ui;
@@ -50,6 +52,10 @@ pub struct Welcome {
     is_default: bool,
     asked: bool,
     sidebar: bool,
+    look: Look,
+    /// The current space, and the colour it wears.
+    space: String,
+    colour: SpaceColour,
 }
 
 /// What a button on the panel does.
@@ -62,6 +68,8 @@ pub enum Hit {
     Bookmarks,
     Bring,
     Way(bool),
+    Look(Look),
+    Colour(SpaceColour),
     MakeDefault,
 }
 
@@ -92,6 +100,12 @@ pub fn wanted(shell: &Shell, opening: bool) -> bool {
 /// Put the panel over everything.
 pub fn show(shell: &Shell) {
     let sidebar = shell.tabs_position() == TabsPosition::Left;
+    let look = shell.look();
+    let (space, colour) = {
+        let b = shell.browser();
+        let s = b.current_space();
+        (s.id.clone(), SpaceColour::of(s))
+    };
     let chrome = shell.view().chrome().clone();
     chrome.edit(move |ui, st| {
         if st.welcome.is_some() {
@@ -102,6 +116,9 @@ pub fn show(shell: &Shell) {
         }
         let content = ui.content();
         let mut w = build(ui, content, sidebar);
+        w.look = look;
+        w.space = space;
+        w.colour = colour;
         w.render(ui, None, 0.0);
         ui.focus(Some(w.go));
         st.welcome = Some(w);
@@ -221,6 +238,9 @@ fn build(ui: &mut Ui, content: NodeId, sidebar: bool) -> Welcome {
         is_default: false,
         asked: false,
         sidebar,
+        look: Look::default(),
+        space: String::new(),
+        colour: SpaceColour::Copper,
     }
 }
 
@@ -524,14 +544,71 @@ impl Welcome {
         self.hits.push((track, Hit::Bookmarks));
     }
 
+    /// Ardia's "pick a look" (copper-browser/Copper#223): light or dark,
+    /// the space's colour, and where the tabs go, all on one page.
     fn hold(&mut self, ui: &mut Ui, page: NodeId) {
-        ui.tree.edit(page, |n| n.style.gap = 22.0);
+        ui.tree.edit(page, |n| n.style.gap = 18.0);
         heading(
             ui,
             page,
-            "Two ways to hold it.",
-            "Titles across the top, or down the side. The grey slides to the tab you pick either way, and you can change your mind with Ctrl+Shift+S.",
+            "Pick a look.",
+            "Light or dark, a colour for this space, and where the tabs go. Settings has all of it later, and Ctrl+Shift+S swaps the tabs' place.",
         );
+        segmented(
+            ui,
+            page,
+            "Appearance",
+            &[
+                (Hit::Look(Look::Light), "Light"),
+                (Hit::Look(Look::Dark), "Dark"),
+                (Hit::Look(Look::System), "System"),
+            ],
+            Hit::Look(self.look),
+            &mut self.hits,
+        );
+        let colours = ui
+            .tree
+            .add(page, Node::row().gap(2.0).role(Role::Group).name("Colour"));
+        for c in SpaceColour::ALL {
+            let on = c == self.colour;
+            let well = ui.tree.add(
+                colours,
+                Node::stack()
+                    .size(26.0, 26.0)
+                    .radius(13.0)
+                    .align(Align::Center)
+                    .justify(Justify::Center)
+                    .hover_fill(Token::Hover)
+                    .stroke(
+                        if on {
+                            Swatch::Token(Token::Ink)
+                        } else {
+                            Swatch::Clear
+                        },
+                        1.5,
+                    )
+                    .button(c.name())
+                    .tooltip(c.name())
+                    .selected(on),
+            );
+            let theme = c.hue().map(Theme::hue).unwrap_or_else(Theme::plain);
+            let fill = theme
+                .colors
+                .first()
+                .map_or(copper_win_ui::Color::grey(0.5), |c| {
+                    copper_win_ui::Color::rgb(c.r as f32, c.g as f32, c.b as f32)
+                });
+            ui.tree.add(
+                well,
+                Node::new()
+                    .size(20.0, 20.0)
+                    .radius(10.0)
+                    .fill(Swatch::Fixed(fill))
+                    .stroke(Token::Hairline, 1.0)
+                    .role(Role::None),
+            );
+            self.hits.push((well, Hit::Colour(c)));
+        }
         let ways = ui.tree.add(page, Node::row().gap(12.0).fill_width());
         let a = way(ui, ways, "Tab strip", false, !self.sidebar);
         self.hits.push((a, Hit::Way(false)));
@@ -708,7 +785,7 @@ fn way(ui: &mut Ui, parent: NodeId, title: &str, sidebar: bool, chosen: bool) ->
         b,
         Node::row()
             .fill_width()
-            .height(110.0)
+            .height(84.0)
             .radius(8.0)
             .fill(Token::Ground)
             .stroke(Token::Hairline, 1.0)
@@ -907,6 +984,28 @@ fn act(shell: &Shell, hit: Hit) {
             chrome.edit(move |ui, st| {
                 if let Some(w) = st.welcome.as_mut() {
                     w.sidebar = sidebar;
+                    w.refresh(ui);
+                }
+            });
+        }
+        Hit::Look(look) => {
+            shell.set_look(look);
+            chrome.edit(move |ui, st| {
+                if let Some(w) = st.welcome.as_mut() {
+                    w.look = look;
+                    w.refresh(ui);
+                }
+            });
+        }
+        Hit::Colour(colour) => {
+            let space = chrome
+                .read(|_, st| st.welcome.as_ref().map(|w| w.space.clone()))
+                .flatten()
+                .unwrap_or_else(|| shell.browser().current_space_id().to_string());
+            shell.set_space_colour(&space, colour);
+            chrome.edit(move |ui, st| {
+                if let Some(w) = st.welcome.as_mut() {
+                    w.colour = colour;
                     w.refresh(ui);
                 }
             });
