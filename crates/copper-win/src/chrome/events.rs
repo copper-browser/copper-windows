@@ -172,6 +172,8 @@ fn click(chrome: &Rc<Chrome>, shell: &Shell, id: NodeId) {
                 && !crate::canvas::click(shell, id)
                 && !crate::clear::click(shell, id)
                 && !crate::tidy::click(shell, id)
+                && !crate::miniplayer::click(shell, id)
+                && !crate::whatsnew::click(shell, id)
             {
                 crate::find::click(shell, id);
             }
@@ -214,6 +216,7 @@ fn column_click(chrome: &Rc<Chrome>, shell: &Shell, h: ColumnHit) {
         }
         ColumnHit::Canvas => crate::canvas::door::toggle(shell),
         ColumnHit::Folder(id) => groups::toggle(shell, &id),
+        h if crate::folders::column_hit(chrome, shell, &h) => {}
         h => crate::palette::spaces::column_hit(chrome, shell, h),
     }
 }
@@ -259,6 +262,9 @@ fn context_menu(chrome: &Rc<Chrome>, shell: &Shell, target: Option<NodeId>, at: 
     if crate::palette::spaces::context_menu(chrome, shell, target, at) {
         return;
     }
+    if crate::folders::context_menu(chrome, shell, target, at) {
+        return;
+    }
     let Some(tab) = target.and_then(|t| tab_at(chrome, t)) else {
         crate::panels::context_menu(shell, target, at);
         return;
@@ -277,6 +283,7 @@ fn context_menu(chrome: &Rc<Chrome>, shell: &Shell, target: Option<NodeId>, at: 
                     .iter()
                     .any(|f| f.id.eq_ignore_ascii_case(g))
             }),
+            folders: !groups::all(shell).is_empty(),
         };
         (facts, canvas)
     };
@@ -284,6 +291,7 @@ fn context_menu(chrome: &Rc<Chrome>, shell: &Shell, target: Option<NodeId>, at: 
     menu.items.splice(0..0, canvas);
     chrome.edit(move |ui, st| {
         st.menus.tab = Some(tab);
+        st.menus.at = at;
         ui.show_menu(menus::TAB_MENU, &menu, at);
     });
 }
@@ -299,6 +307,9 @@ fn menu_chosen(chrome: &Rc<Chrome>, shell: &Shell, menu: u32, chosen: u32) {
     if crate::canvas::menu_chosen(shell, menu, chosen) {
         return;
     }
+    if crate::folders::menu_chosen(shell, menu, chosen) {
+        return;
+    }
     if menu == super::pagemenu::PAGE_MENU {
         super::pagemenu::chosen(shell, chosen);
         return;
@@ -307,7 +318,8 @@ fn menu_chosen(chrome: &Rc<Chrome>, shell: &Shell, menu: u32, chosen: u32) {
         crate::panels::menu_chosen(shell, menu, chosen);
         return;
     }
-    let Some(Some(tab)) = chrome.read(|_, st| st.menus.tab.take()) else {
+    let Some(Some((tab, at))) = chrome.read(|_, st| st.menus.tab.take().map(|t| (t, st.menus.at)))
+    else {
         return;
     };
     match chosen {
@@ -340,6 +352,10 @@ fn menu_chosen(chrome: &Rc<Chrome>, shell: &Shell, menu: u32, chosen: u32) {
         item::SAVE => shell.set_saved(&tab, true),
         item::UNSAVE => shell.set_saved(&tab, false),
         item::TAKE_OUT => groups::take_out(shell, &tab),
+        item::NEW_GROUP => {
+            groups::new_from_tab(shell, &tab);
+        }
+        item::MOVE_TO => crate::folders::show_move(shell, &tab, at),
         _ => {}
     }
 }

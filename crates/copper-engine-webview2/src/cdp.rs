@@ -354,9 +354,52 @@ pub(crate) fn force_download(paused: &JsonValue) -> Option<(&'static str, JsonVa
     }
 }
 
+/// The CDP calls that hold a page at `view` (DIPs) and `prefers-color-scheme`
+/// dark or light for one picture; `None` lets go (`PageView::pose`).
+pub(crate) fn pose_calls(
+    view: Option<(f64, f64)>,
+    dark: Option<bool>,
+) -> Vec<(&'static str, JsonValue)> {
+    let metrics = match view {
+        Some((w, h)) => (
+            "Emulation.setDeviceMetricsOverride",
+            json!({ "width": w.round(), "height": h.round(), "deviceScaleFactor": 0, "mobile": false }),
+        ),
+        None => ("Emulation.clearDeviceMetricsOverride", json!({})),
+    };
+    let features = match dark {
+        Some(dark) => {
+            json!([{ "name": "prefers-color-scheme", "value": if dark { "dark" } else { "light" } }])
+        }
+        None => json!([]),
+    };
+    vec![
+        metrics,
+        (
+            "Emulation.setEmulatedMedia",
+            json!({ "features": features }),
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pose_holds_the_size_and_scheme_and_lets_go() {
+        let on = pose_calls(Some((390.0, 844.4)), Some(true));
+        assert_eq!(on[0].0, "Emulation.setDeviceMetricsOverride");
+        assert_eq!(on[0].1["width"], 390.0);
+        assert_eq!(on[0].1["height"], 844.0);
+        assert_eq!(on[0].1["mobile"], false);
+        assert_eq!(on[1].1["features"][0]["value"], "dark");
+        let light = pose_calls(None, Some(false));
+        assert_eq!(light[0].0, "Emulation.clearDeviceMetricsOverride");
+        assert_eq!(light[1].1["features"][0]["value"], "light");
+        let off = pose_calls(None, None);
+        assert_eq!(off[1].1["features"], json!([]));
+    }
 
     #[test]
     fn call_async_builds_a_call() {
