@@ -28,6 +28,7 @@ pub(crate) mod context_menu;
 pub(crate) mod convert;
 pub(crate) mod dnr;
 pub(crate) mod filter;
+pub(crate) mod frame_tree;
 pub(crate) mod history;
 pub mod hosting;
 pub(crate) mod input_plan;

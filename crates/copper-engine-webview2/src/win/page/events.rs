@@ -471,6 +471,19 @@ fn wire_into(page: &Rc<PageInner>, wv: &Wv, t: &mut Tokens) -> WinResult {
             p.file_chooser_opened(&params);
         }
     })?;
+    // Frames in other processes, once an agent asked for frames (`frames`).
+    let pw = w.clone();
+    cdp::subscribe(view, "Target.attachedToTarget", t, move |params| {
+        if let Some(p) = pw.upgrade() {
+            p.frame_target_attached(&params);
+        }
+    })?;
+    let pw = w.clone();
+    cdp::subscribe(view, "Target.detachedFromTarget", t, move |params| {
+        if let Some(p) = pw.upgrade() {
+            p.frame_target_detached(&params);
+        }
+    })?;
     let pw = w.clone();
     cdp::subscribe(view, "Runtime.bindingCalled", t, move |params| {
         if let Some(p) = pw.upgrade() {

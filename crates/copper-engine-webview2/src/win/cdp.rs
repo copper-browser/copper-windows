@@ -11,8 +11,10 @@ use copper_engine::{EngineError, JsonValue, Result};
 use copper_win_rt::oneshot;
 use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2DevToolsProtocolEventReceivedEventArgs,
+    ICoreWebView2, ICoreWebView2_11, ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+    ICoreWebView2DevToolsProtocolEventReceivedEventArgs,
 };
+use windows::core::Interface;
 use windows::core::PWSTR;
 
 use super::com::{Tokens, hs, within};
@@ -30,13 +32,38 @@ pub(crate) async fn call(
     call_within(view, method, params, CALL_TIMEOUT).await
 }
 
-/// [`call`] with its own time limit.
-pub(crate) async fn call_within(
+/// [`call_within`] in an attached target's session (`Some`), else the page's.
+pub(crate) async fn call_in(
     view: &ICoreWebView2,
+    session: Option<&str>,
     method: &str,
     params: JsonValue,
     limit: Duration,
 ) -> Result<JsonValue> {
+    let Some(session) = session else {
+        return call_within(view, method, params, limit).await;
+    };
+    let v11 = view
+        .cast::<ICoreWebView2_11>()
+        .map_err(|e| EngineError::Other(format!("CDP sessions: {e}")))?;
+    let (rx, handler) = reply_handler(method);
+    let params = params.to_string();
+    unsafe {
+        v11.CallDevToolsProtocolMethodForSession(&hs(session), &hs(method), &hs(&params), &handler)
+    }
+    .map_err(|e| EngineError::Other(format!("{method}: {e}")))?;
+    within(rx, limit)
+        .await
+        .unwrap_or_else(|| Err(EngineError::Other(format!("{method}: no reply"))))
+}
+
+/// A completion handler that sends the call's result (or error) on.
+fn reply_handler(
+    method: &str,
+) -> (
+    copper_win_rt::OneshotRx<Result<JsonValue>>,
+    ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+) {
     let (tx, rx) = oneshot::<Result<JsonValue>>();
     let name = method.to_owned();
     let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, json| {
@@ -50,6 +77,17 @@ pub(crate) async fn call_within(
         });
         Ok(())
     }));
+    (rx, handler)
+}
+
+/// [`call`] with its own time limit.
+pub(crate) async fn call_within(
+    view: &ICoreWebView2,
+    method: &str,
+    params: JsonValue,
+    limit: Duration,
+) -> Result<JsonValue> {
+    let (rx, handler) = reply_handler(method);
     let params = params.to_string();
     unsafe { view.CallDevToolsProtocolMethod(&hs(method), &hs(&params), &handler) }
         .map_err(|e| EngineError::Other(format!("{method}: {e}")))?;

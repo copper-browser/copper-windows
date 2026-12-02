@@ -17,6 +17,7 @@ mod capture;
 mod chooser;
 mod context_menu;
 mod events;
+mod frames;
 mod hosting;
 mod input;
 mod life;
@@ -144,6 +145,8 @@ pub(crate) struct PageInner {
     pub script_input: Cell<bool>,
     /// What agents' page tools take and read (dialogs, choosers, requests).
     pub agent: agent::Agent,
+    /// The page's frames as agents know them (`PageView::frames`).
+    pub agent_frames: frames::AgentFrames,
     /// The current webview's first document: a navigation was sent to it
     /// (`doc_coming`), and it got as far as `DOMContentLoaded` or ended
     /// (`doc_ready`). See [`PageInner::first_document`].
@@ -224,6 +227,7 @@ impl WebView2Page {
             chooser: chooser::PageChooser::default(),
             script_input: Cell::new(false),
             agent: agent::Agent::default(),
+            agent_frames: frames::AgentFrames::default(),
             doc_coming: Cell::new(false),
             doc_ready: Cell::new(false),
             doc_waiters: RefCell::default(),
