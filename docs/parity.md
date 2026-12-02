@@ -5,9 +5,9 @@ whether Copper for Linux (`copper-linux`, GTK) and Copper for Windows (this
 repo) have it. It is the to-do list for both ports: when a Mac change lands,
 add or update its row here (the Mac repo's CONTRIBUTING.md asks for that).
 
-**Audited against** `copper-browser/copper` `fork` @ **ebb6883** (2026-11-23; before
-that 34649ab, 2026-10-29); statuses as of copper-linux 0.7.0, copper-windows 0.4.0
-(2026-11-24). Update the commit when you re-audit.
+**Audited against** `copper-browser/copper` `fork` @ **21ae4fc1** (2026-12-01; before
+that ebb6883, 2026-11-23); statuses as of copper-linux 0.8.0, copper-windows 0.5.0
+(2026-12-02). Update the commit when you re-audit.
 
 Status: **yes** · **part** (partial, note says what's missing) · **no** ·
 **mac** (can't exist off the Mac; note says why). *Shared* names the
@@ -18,7 +18,8 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 |---|---|---|---|---|---|
 | Tabs | Tabs in a column / across the top, Ctrl+Shift+S toggles | yes | yes | shell-core | |
 | Tabs | Hide the column (⌘S) + reveal on edge hover | part | part | platform | both fold on Ctrl+S, no hover reveal |
-| Tabs | Resize the column by dragging its edge | no | no | core `sidebar_width` | |
+| Tabs | Resize the column by dragging its edge | no | yes | core `sidebar_width_or_default` | |
+| Tabs | Sidebar on the right (synced) (Mac #228) | no | yes | core `sidebar.right` | |
 | Tabs | Live tab pill becomes the address field (top row) | no | yes | platform | |
 | Tabs | Pinned tabs (favourites grid), pin/unpin, Change Letter | yes | yes | core | L has no Change Letter UI |
 | Tabs | Drag to reorder pins / reorder in the top row | yes | no | shell-core `drop_tab` | |
@@ -28,7 +29,10 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Tabs | Drag across the seam with a landing marker; "Drop here to save" | yes | part | shell-core `sidedrop` | W no empty-Saved slot |
 | Tabs | Folders drawn in the column, fold/unfold | yes | yes | shell-core `folders::plan` | L draws flat rows |
 | Tabs | Drag a tab into / out of a folder, Remove from Folder | yes | yes | shell-core `sidedrop`, `groups::take_out` | |
-| Tabs | New folder from tab (⌃⇧G), Move to folder, folder menu (rename/colour/ungroup/close all) | no | no | shell-core `groups` | rename/dissolve need shared fns |
+| Tabs | New folder from tab (⌃⇧G), Move to folder, folder menu (rename/colour/ungroup/close all) | no | yes | shell-core `groups` | W Ctrl+Alt+G; L shared code only |
+| Tabs | Drop a tab onto a tab to make a folder; Recently Cleaned (7 days, 100/space); Clean Up Tabs ⌥⌘K (Mac #210) | part | yes | shell-core `cleaned`, `sidedrop`, `agents::groups` | L Clean Up key only |
+| Tabs | Live folders (GitHub PRs, 5 min poll, unread dots) and shared folders (local/synced folder, `.cps`, invite/24 words) (Mac #226) | no | yes | shell-core `live_folders`, `shared_folders` | L shared code only |
+| Tabs | Sidebar mini player (Mac #223) | no | part | shell-core `miniplayer` | W favicon, no progress bar |
 | Tabs | Tab menu: Duplicate, Copy Address, Close, Close Others | yes | yes | shell-core | |
 | Tabs | Middle-click closes a row; middle/Ctrl-click link opens behind | yes | yes | platform | |
 | Tabs | Mouse thumb buttons / two-finger swipe back-forward | part | part | platform | engine defaults over the page only |
@@ -40,13 +44,13 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Tabs | Tab sleep (idle / memory), site marks, audio badge | yes | yes | shell-core `sleep` | W also freezes hidden WebView2s |
 | Tabs | Heavy pages (over memory/32, at least 500 MB) and finished agent tabs sleep at the half hour, under the budget; pages that may sleep keep at most memory/16 (Mac #131, #181) | yes | yes | shell-core `sleep::choose`/`Plan`, engine `PageView::weight` | L: the WebKit web process that started during the page's load, by PSS; W: the renderer of the page's main frame, by working set |
 | Tabs | Pinned tabs never unload: loaded in the background at launch and when pinned, Ctrl+W steps away, Close Others leaves pins, a crashed pin reloads in the background at most 3× in 10 min (Mac #134) | yes | yes | shell-core `pins`, `crash::Limit` | |
-| Tabs | Let big pins sleep (Settings › Tabs, on by default): a pin over 300 MB not looked at for 2 h sleeps; a pin asleep at quit stays asleep at launch; `copper pins [status] / sleep on\|off` (Mac #181) | yes | yes | shell-core `pins`, copper-mcp `copper/pins` | |
+| Tabs | Let big pins sleep (Settings › Tabs, on by default): a pin over 300 MB not looked at for 2 h sleeps only within 10 min of OS memory pressure; a pin asleep at quit stays asleep at launch; `copper pins [status] / sleep on\|off` (Mac #181, #238) | yes | yes | shell-core `pins`, copper-mcp `copper/pins` | |
 | Tabs | Hot-tab CPU sleep sooner | no | no | platform sampling | no per-tab CPU reading on either |
 | Tabs | Tidy: "Tidy" on the seam from 3 loose tabs and ⌘K › Tidy Tabs file loose tabs into named folders (model names them from titles + hosts only; by site without one or past 8 s), Undo pill + Ctrl+Z (Mac #200) | yes | yes | shell-core `tidy`, core `browser/tidy` | private tabs never filed; no bench verb |
 | Tabs | Pin light: a pin whose title starts with an unread count (`(1) Paper`, `Inbox (3)`) wears a copper dot on its square (column + top strip) until you go to it; a sleeping pin keeps it (Mac #199) | yes | yes | shell-core `pinlight` | |
 | Tabs | Tabs and pins always show the site's icon; a plain globe until it lands, never a letter; the Letters choice is gone (Mac #181) | yes | yes | core `Glyph` (ignored), platform | a pin sent to a sign-in page keeps its own site's icon: no on both |
 | Tabs | Wake cover (last picture while a page rebuilds), kept on disk across a launch by address and profile (100 MB, never private, cleared with browsing data) (Mac #181) | no | yes | shell-core `cover`, `cover::CoverStore` | L draws no covers |
-| Tabs | Split view ⌘⇧D (two panes) | no | no | shell-core | |
+| Tabs | Split view ⌘⇧D (three panes, side-by-side or stacked, divider drag, drop zones, Alt-click, Ctrl+Shift+D) (Mac #214) | no | part | shell-core `split` | W no merged split row, no pane outline or menu |
 | Tabs | Multiple windows ⌘N, per-window space | no | no | shell-core | single window on both |
 | Tabs | Full screen | yes | yes | platform | L F11, W F11 |
 | Tabs | Drop a link / text on the column opens a tab | no | no | platform | |
@@ -55,7 +59,7 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Spaces | Delete space sheet (close or move tabs) | yes | yes | shell-core | |
 | Spaces | 10 named colours, column tint from the space | yes | yes | shell-core `colour`, `Tint` | |
 | Spaces | Space icon: emoji + symbol | part | yes | core | L emoji only |
-| Spaces | Profiles per space (own cookie jar, named / shared) | part | yes | shell-core | L own-jar switch only |
+| Spaces | Profiles per space (own cookie jar, named / shared) + per-profile history and passwords (Mac #225) | yes | yes | core `history`, shell-core `forms::vault` | L own-jar switch only in UI; both get per-profile history/passwords |
 | Spaces | Gradient theme | part | part | shell-core `Theme` | L drawn not editable, W flattened to one colour |
 | Spaces | Picture backdrop, intensity / grain / blur sliders, animated scene | no | no | core `SpaceTheme` | needs a web view host for the scene |
 | Spaces | Settings › Spaces page with live preview | part | part | platform | L editor dialog, W no preview |
@@ -64,21 +68,26 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Spaces | ⌃⌥←/→ prev/next; ⌃1–9 nth space; ⌃N new space | yes | yes | shell-core | Alt+1–9 / Alt+N on both |
 | Field | One field: Open Tabs → History → Bookmarks → Search, inline completion, Tab between sections | yes | yes | shell-core `palette/complete` | W has its own `rank.rs`; unify |
 | Field | ⌘T launcher card (Recent Tabs + Recently Closed) | part | yes | shell-core | L no Closed section |
-| Field | Google search suggestions while typing | no | no | shell-core | |
+| Field | Search engine picker (7 built-ins + custom `%s`) + Search suggestions switch (Mac #216, #221) | part | yes | core `search` | L engine picker only |
+| Field | Search suggestions while typing (Ctrl+T) (Mac #216) | no | yes | core `search` | |
+| Field | Inline calculator (Return copies), 17 `.new` shortcuts, 200 !bangs, Tab site search (Mac #216, #221) | part | yes | core `search`, `bang_list` | L `.new` + !bangs on Return |
 | Field | ⌘K palette: tabs, other spaces, bookmarks, canvases, commands | part | yes | shell-core | L no Canvases, no commands on empty |
 | Field | ⌘K held walks rows, release lands; page's own ⌘K wins (Linear, Slack) | no | part | platform, pagejs | W walk yes, PageFirst no |
-| Field | Copy address ⇧⌘C, Paste and Go ⇧⌘V | part | part | platform | commands exist, keys missing |
+| Field | Copy address ⇧⌘C (clean link), Paste and Go ⇧⌘V (Mac #215) | part | yes | core `clean_links` | L clean Copy Address only, keys missing; W Ctrl+Shift+C + page Copy Link clean |
+| Field | Copy as Markdown (Ctrl+Alt+Shift+C), Copy Link to Highlight (Mac #215) | no | yes | core `clean_links`, pagejs `tab::selection` | |
 | Field | http pages say "Not secure" under the pointer (Mac #181) | yes | yes | core `address::is_not_secure` | L inline in the field, W first line of the address tooltip |
-| Panels | History (by day, search, remove, clear) ⌘Y | yes | yes | core | L Ctrl+Y, W Ctrl+H |
+| Panels | History (by day, words-any-order + fuzzy search, paged, remove, clear) ⌘Y (Mac #204) | yes | yes | core `history` | L Ctrl+Y, W Ctrl+H |
 | Panels | Bookmarks panel; Bookmark this page ⇧⌘B | yes | yes | core | L Ctrl+D |
 | Panels | Downloads panel ⇧⌘J, door ring, Show in folder, cancel/retry | yes | yes | shell-core `downloads` | |
 | Panels | Ask where to save each file | no | yes | core `downloads.ask` | |
 | Page | Find in page ⌘F / ⌘G / ⇧⌘G | yes | yes | platform + engine | |
-| Page | Reading mode ⌥⌘R | yes | no | pagejs `tab::reader` | W key bound, no command |
+| Page | Reading mode ⌥⌘R | yes | yes | pagejs `tab::reader` | W Ctrl+Alt+R |
 | Page | Hide element ⇧⌘H + undo, per site; Hidden here ⇧⌘U | yes | yes | shell-core `curtain` | L no ⇧⌘U key |
-| Page | Ad blocker, off for this site | yes | yes | shield, shell-core | |
+| Page | Ad blocker, off for this site; bundled EasyList/EasyPrivacy/Cookie/Regional lists + Your own filters (doc-only element hiding) (Mac #211, #238) | yes | yes | shield `lists`, shell-core `shield` | |
 | Page | Private tabs ⇧⌘N | yes | yes | shell-core `private` | |
-| Page | Float video (PiP) ⇧⌘P | no | no | platform | WebKitGTK has no PiP |
+| Page | Float video (PiP) ⇧⌘P + auto-float on leaving (Mac #223) | no | part | shell-core `float` | WebKitGTK has no PiP; W Ctrl+Shift+P, no float when Copper goes to back |
+| Page | Peek (Shift-click link card, keep as tab) (Mac #208) | no | part | shell-core `peek` | W no split shortcut; pin links apply from tab's next page |
+| Page | Share…, Translate Page / Translate offer (Mac #215, #223) | no | no | — | Apple frameworks; not ported |
 | Page | Stop sound in tab ⇧⌘M | yes | yes | engine `set_muted` | L engine has mute, no action |
 | Page | Copper's image context menu | part | yes | platform | L WebKitGTK stock menu |
 | Page | Pointer lock granted silently, Esc hint | part | yes | shell-core | L asks every time |
@@ -104,19 +113,22 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | App | Update check (6 h + Check now) | yes | yes | shell-core `updates` | |
 | App | In-app update download + install + relaunch; update pill in the column | part | part | shell-core + installer | L notify + link only; W installed copy downloads, verifies (size, SHA-256, same signer) and stages, Restart to Update, or installs itself at quit or the next plain start (before any window), no prompts; outcome in Settings › About (`self_update`); no pill (palette) |
 | App | Links from other apps land in the front window; default browser; one instance | yes | yes | platform | |
+| App | Little Copper (Ctrl+Alt+N, Open in Copper) & Air Traffic Control rules (Mac #208) | no | part | core `air_traffic`, shell-core `bring_in` | W New Window rule → tab |
+| App | Task Manager: memory, CPU, Sleep, End Process (Mac #227) | no | yes | shell-core `tasks` | |
 | App | Session never overwritten by a half-built launch | yes | yes | core `store` | |
-| App | Restore previous session (command) | no | no | core has the file | |
+| App | Restore previous session (command) | no | yes | core has the file | |
 | App | Crash records, `copper crashes`, About › Diagnostics | part | part | shell-core `crash` | web-process faults only, no panic capture |
-| App | Welcome / onboarding | no | yes | platform | |
+| App | Welcome / onboarding + "Pick a look" + What's New card after update (Mac #223) | no | yes | shell-core `updatenews` | |
+| App | Anonymous daily ping (`copper.exowatt.com/ping`, Privacy › Usage switch) (Mac #222) | yes | yes | core `ping`, shell-core `ping` | |
 | App | Morning page: Settings › General › Morning page (`daily.url`, empty = off); the first launch, return to Copper or wake after `daily.hour` (default 3, local) opens it as the active tab or brings back the tab showing it, once a day (Mac #198) | yes | yes | core settings `daily.*`, shell-core `daily` | L wake = logind PrepareForSleep (Flatpak talks to login1); W wake = PBT_APMRESUMEAUTOMATIC (Modern Standby may not send it) |
-| App | Keyboard shortcuts list in About | no | part | platform | W lists a dead Reading mode key |
+| App | Keyboard shortcuts list in About | no | yes | platform | |
 | App | Launch watchdog, traffic lights, column scroll bounce, menu-bar menus | mac | mac | — | AppKit / SwiftUI |
 | Cloud | Settings › Cloud: Connect (link code / join link / pairing code), by hand, pinned cert, TOFU | yes | yes | copper-cloud `link`, `tls` | |
 | Cloud | Sign in / Create account; Continue with Google (PKCE); password form folded by server flag | yes | yes | copper-cloud `sso`, shell-core `cloud` | |
-| Cloud | `copper://cloud/join` deep link starts SSO; typed join link offers "Join Copper Cloud — HOST" | yes | part | shell-core `cloud/join` | W prefills, doesn't start SSO |
+| Cloud | `copper://cloud/join` deep link starts SSO; typed join link offers "Join Copper Cloud — HOST" | yes | yes | shell-core `cloud/join` | |
 | Cloud | Pair another device (code, copy, countdown, revoke); pair from a `cp_` code | yes | yes | copper-cloud | |
 | Cloud | Sync switches: spaces, settings, bookmarks, tabs, history; Personal canvas | yes | yes | copper-cloud `sync` | |
-| Cloud | Spaces + kept tabs + folders sync; one pin per site; pins re-key | yes | yes | copper-cloud `merge`, shell-core `adapter` | |
+| Cloud | Spaces + kept tabs + folders sync; one pin per site; pins re-key; unfiled duplicate Saved tabs folded (Mac #237) | yes | yes | copper-cloud `merge`/`intent`, shell-core `adapter` | |
 | Cloud | Intents (overwrite only what changed here), pull-first | yes | yes | copper-cloud `intent` | |
 | Cloud | Brake (>10 unfiled/removed asks) as a column card | part | part | copper-cloud `held` | modal question, not a card |
 | Cloud | Settings sync (9-key allowlist), bookmarks merge | yes | yes | core `CLOUD_SETTINGS_KEYS` | |
@@ -130,7 +142,7 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Addons | Install offer in the update pill; ⌘K "Install <name>"; Remind Me Later | part | part | platform | toast instead of pill on both |
 | Addons | Fallback to the agent pane after load failure / 3 crashes, reason shown | part | part | core `addons/state` | reload on crash only |
 | Addons | Built-in agent when no addon | no | yes | shell-core `chat` | L placeholder text |
-| Addons | Settings › Extensions › Addons (list, use, remove, check); dev folder + Reload | yes | part | core | W Remove doesn't ask; no Reload button |
+| Addons | Settings › Extensions › Addons (list, use, remove, check); dev folder + Reload | yes | yes | core | |
 | Addons | Bridge `copper.*`: info, settings, identity, storage, fetch, oauth, openUrl, page | yes | yes | core `addons/bridge` | bridge.js byte-identical |
 | Addons | Bridge `copper.agent.*` + `agent` event | no | yes | core bridge, shell-core chat | L "no native agent yet" |
 | Addons | Bridge `copper.voice.*` + `voice` event, ⌃⇧D into the addon | no | no | needs Voice | shared `run()` answers `bad_request` as the Mac |
@@ -169,14 +181,16 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Agents | `browser_history`, `browser_bookmarks`, `browser_spaces`, `browser_downloads` (+ `copper downloads`) (Mac #181) | yes | yes | copper-mcp `state_tools`, `downloads` | `spaces move` takes only the caller's own tab; 1 in 10 popup downloads missed from the opener's list in e2e |
 | Agents | `browser_mouse_click_xy`; `browser_handoff` bar (Show / Done / Not now, the call waits) (Mac #181) | yes | yes | copper-mcp, shell-core `agents/handoff` | L no urgency hint; W bar unseen on real Windows |
 | Agents | `browser_vault_save` / `browser_vault_note` + `copper bitwarden save -` / `note -` (Mac #136) | yes | yes | copper-creds `bitwarden/save` | other `copper bitwarden` ops not yet |
-| Agents | `browser_handle_dialog`, `browser_file_upload` (+ drop on `ref`), `browser_pdf_save`, `browser_network_requests`, `browser_cookies`, `browser_permissions`; CLI hover/select/scroll/wait/back/forward/upload/dialog/pdf (Mac #181) | yes | part | copper-mcp `page_tools`, `dialogs`; engine | W dialogs only on agents' background tabs; L no folder uploads |
+| Agents | `browser_handle_dialog`, `browser_file_upload` (+ drop on `ref`), `browser_pdf_save`, `browser_network_requests`, `browser_cookies`, `browser_permissions`; CLI hover/select/scroll/wait/back/forward/upload/dialog/pdf (Mac #181) | yes | yes | copper-mcp `page_tools`, `dialogs`; engine | L no folder uploads |
 | Agents | Page tools say what really happened: `browser_evaluate` awaits Promises / takes an expression (compact JSON), covered or hidden clicks are errors naming what's in the way, unfilled fields, unknown keys, no history, absurd numbers refused (Mac #181) | yes | yes | copper-mcp `tools`, pagejs | no `:hover` check, no drag "page did not change", no scroll-lazy full-page shots |
 | Agents | An all-digit tab id (8+ digits or a leading zero) is an id (Mac #125) | yes | yes | copper-mcp `agent_tabs::reading` | |
 | Agents | A login or custom field fills only on the exact address it was saved for (scheme, host, port; bare loopback never agent-filled); keyring / Credential Manager keep protocol + port (Mac #181) | yes | yes | copper-creds `origin`, shell-core `forms/mcp` | |
 | Agents | Every agent fill and the account list fill only while the page is still the origin they started on (Mac #181) | yes | yes | pagejs `Call::at`, shell-core `watch` | fills go to the main frame only |
 | Agents | A tab-less agent reads but never changes the user's tab; `browser_close` closes only its own; a named tab that closes mid-call fails the call (Mac #181) | yes | yes | copper-mcp `agent_tabs` | |
 | Agents | A one-time code fill sends its form; Agents-folder cards / identities count as shared; an unshared account says where to share it; page titles one quoted line; page text fenced as untrusted (Mac #181) | yes | yes | pagejs, copper-creds, copper-mcp | |
-| Agents | Agents work inside frames (`[frame=f2]`, `f2:e7`, `frame` arg); Copper's page scripts in an isolated world (Mac #181) | no | no | pagejs, engine | L needs a web-process extension; W can use CoreWebView2Frame / CDP isolated worlds |
+| Agents | Agents work inside frames (`[frame=f2]`, `f2:e7`, `frame` arg); Copper's page scripts in an isolated world (Mac #181) | no | yes | pagejs `World::Agent`, mcp `frames`, engine `PageView::frames` | L iframe lines only, frames refused, scripts stay in page world; W CDP frames + `CopperAgent` world |
+| Agents | `browser_read` (1–12 pages or search with DDG→Bing fallback, arrival wait, research guide) + agent coverage loop (`Fill in missing rows`) (Mac #231) | yes | yes | copper-mcp `read`, shell-core `chat/coverage` | L no built-in agent chat UI |
+| Agents | `copper shot --size WxH --scheme light\|dark` viewport & colour scheme pose (Mac #203) | no | yes | copper-mcp `screenshot`, `shot`, engine `PageView::pose` | L engine returns unsupported |
 | Agents | `voice_status`, `voice_transcript` | no | no | needs Voice | |
 | Agents | `browser_take_screenshot` / `copper shot` of any part: element (`ref`, `selector`), `region`, whole page; `padding`; `scale` 1–4 (HD); `filename` folder → `copper-YYYYMMDD-HHMMSS.png` | yes | yes | copper-mcp `screenshot`, `shot`; engine `PageView::capture` | Same schema, rules and answer as the Mac. HD is re-rendered: L for an agent's background tab (backstage lens: page laid out k× bigger at k× zoom for the snapshot), the tab on screen is enlarged and says `Upscaled`; W by CDP `clip.scale` (the tab on screen too, may show for a frame). `frame` (+ selector) is refused on both: no frame addressing yet |
 | Agents | A secret Copper filled (password, one-time code, card number/code, vault field) never reads back: placeholder in every read path (snapshot, text, find, evaluate, console, network, Jev/extract, screenshots, errors, agent pane, timeline); `browser_sign_in` only into a real shown password box beside the same account | yes | yes | copper-mcp `secrets`, pagejs `forms/sign_in.js`, `page/helper.js`, `jev/fast.js` | Same two layers as the Mac (copper-browser/Copper#188): structural placeholder + per-tab in-memory scrubber |
@@ -229,20 +243,21 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Settings | ⌘, panel; ten pages in four groups; blurbs | part | yes | platform | L 9 pages (no Spaces), no groups/blurbs |
 | Settings | Reopens at last page; open at a row (deep link) | part | yes | core `SETTINGS_PAGE` | L no deep link |
 | Settings | Search (typo-tolerant, grouped), opens folded rows, ⌘F, ↑↓↩, Esc clears | part | yes | W `search.rs` → shell-core | L adw search: titles only |
-| Settings | ⌘W closes Settings; typing starts a search | no | no | platform | |
-| Settings | Asks before destructive actions | part | part | platform | W addon Remove doesn't ask |
-| Settings | General: default browser, appearance, Move in, bring in history, Downloads folder, Ask where | part | yes | core | L no history bring-in, no Ask where |
+| Settings | ⌘W closes Settings; typing starts a search | no | yes | platform | |
+| Settings | Asks before destructive actions | part | yes | platform | |
+| Settings | General: default browser, appearance, interface size, page frame, Move in, bring in history, Downloads folder, Ask where (Mac #228) | part | yes | core | W square page corners, interface size scales all chrome; L no history bring-in/Ask where/size/frame |
+| Settings | Shortcuts page: rebind, clear, reset, Reset All (Mac #224) | no | yes | shell-core `shortcuts` | |
 | Settings | General: Correct spelling as you type | no | part | core `AUTOCORRECT` | engine spellcheck is the stand-in |
 | Settings | Tabs: sidebar, show, ⌃Tab order, swipe, sleep, archive, calendar feeds | part | part | core | swipe inert on both |
 | Settings | Spaces page: pick, name, look, profile, icon, colours, adjust, delete | part | part | shell-core | no look / adjust on either |
-| Settings | Extensions: Chrome extensions manager | mac | no | — | L WebKitGTK has no WebExtensions; W WebView2 can |
+| Settings | Extensions: Chrome extensions manager (CWS link/ID CRX3 install, Load unpacked, enable/disable, Remove, options) | mac | yes | shell-core `extensions` | L WebKitGTK has no WebExtensions; W WebView2 `ICoreWebView2Profile7` |
 | Settings | Agents: ⌘E context + tool rounds; agent apps; other MCP servers; terminal setup | part | part | copper-mcp | W has context + rounds |
 | Settings | Passwords: fill codes, fill addresses/cards, offer passkeys, CSV | part | part | shell-core | passkeys only |
-| Settings | Privacy: block, block on this site, forget camera/mic, clear history / cookies / cache | yes | part | shield, core | forget choices missing |
+| Settings | Privacy: block lists (Ads/Trackers/Cookies/Regional/Custom), block on this site, Usage ping, forget camera/mic, clear history / cookies / cache (Mac #211, #222) | yes | yes | shield, core | |
 | Settings | About: identity, Send Feedback, Diagnostics, shortcuts, Updates | part | part | platform | L check + link only |
 | Move in | One sheet: choose → working → summary; keeps running when closed | yes | part | copper-import | |
-| Move in | Chrome, Edge, Brave, Chromium, Vivaldi | part | yes | copper-import `browsers` | L no Vivaldi row |
-| Move in | Arc sidebar (spaces, pins, folders) | n/a | part | copper-import | W session tabs only; no Arc on Linux |
+| Move in | Chrome, Edge, Brave, Chromium, Vivaldi, Firefox, Zen, Opera, Helium, Comet (Mac #212) | yes | yes | copper-import `browsers`, `firefox` | Opera GX / side profiles & Flatpak/Snap Firefox not handled |
+| Move in | Arc sidebar (spaces, pins, folders) + ATC rules & archived tabs (Mac #218) | n/a | part | copper-import `arc` | W imports ATC rules; archived tabs read in shared crate |
 | Move in | Safari, Dia | mac | mac | — | Mac-only browsers |
 | Move in | Bookmarks, history, open tabs → sleeping spaces, profile picker | yes | yes | copper-import | |
 | Move in | Passwords from the browser's store | yes | no | copper-import `passwords` | W by design: CSV export only |
@@ -251,7 +266,7 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Move in | Extensions, passkeys | mac | no | — | depend on extensions / passkey store |
 | Move in | Counts before moving; second move adds only new; "Work (Chrome)" clash | part | part | copper-import | tabs duplicate on a rerun |
 | Move in | Locked-card access explanation | mac | part | — | TCC is macOS; L/W show keyring / in-use errors |
-| Extensions | Install from the Chrome Web Store, popups, pages, worker, native messaging, manager | mac | no | new crate (CRX) | W engine enables extensions; CRX + UI missing |
+| Extensions | Install from the Chrome Web Store, popups, pages, worker, native messaging, manager | mac | part | shell-core `extensions` | W CRX3/CWS + Load unpacked + WebView2 manager; native messaging not ported |
 | Signing | Release signing keeps OS grants | mac | part | CI | W optional Authenticode |
 
 ## Mac-only, in one line each
