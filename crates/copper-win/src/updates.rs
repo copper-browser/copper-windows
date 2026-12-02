@@ -82,6 +82,7 @@ impl UpdatesApp<Win> for WinUpdates {
 /// Start the lane and its commands.
 pub fn register(shell: &Shell) {
     updates::start::<Win>(shell, Rc::new(WinUpdates));
+    copper_shell_core::updatenews::launched(shell, updates::version());
     self_update::start(shell);
     crate::update_selftest::maybe_start(shell);
     shell.view().commands().add(

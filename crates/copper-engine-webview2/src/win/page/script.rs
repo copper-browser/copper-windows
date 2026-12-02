@@ -679,6 +679,26 @@ pub(super) fn evaluate_async(
     })
 }
 
+impl super::WebView2Page {
+    /// Evaluate `expression` in the page's main world as if the user had
+    /// just clicked (CDP `userGesture`), awaiting a promise: what
+    /// `requestPictureInPicture` and the like need when Copper asks for
+    /// them from a key or a button of its own.
+    pub fn eval_as_user(&self, expression: &str) -> LocalFuture<Result<JsonValue>> {
+        let page = self.inner.clone();
+        let expression = expression.to_owned();
+        Box::pin(async move {
+            page.view().await?;
+            page.first_document().await;
+            let wv = page.view().await?;
+            let mut params = build::evaluate(&expression, None, true);
+            params["userGesture"] = json!(true);
+            let reply = cdp::call_within(&wv.view, "Runtime.evaluate", params, EVAL_LIMIT).await?;
+            build::remote_value(reply)
+        })
+    }
+}
+
 /// `ExecuteScriptWithResult` (exceptions come back as errors), or plain
 /// `ExecuteScript` on runtimes without it.
 async fn execute_script(wv: &Wv, js: &str) -> Result<JsonValue> {

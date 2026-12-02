@@ -65,10 +65,20 @@ pub fn run(args: Vec<String>) -> i32 {
         .map(|a| args::command_line_url(a).unwrap_or_else(|| a.to_string()))
         .collect();
     open.extend(launch.single.clone());
+    // Who sent these links, for Air Traffic Control.
+    let from = if open.is_empty() {
+        None
+    } else {
+        crate::air_traffic::launcher()
+    };
     let guard = if opts.scripted() {
         None
     } else {
-        match instance::claim(&open) {
+        let mut handed = open.clone();
+        if let Some(app) = &from {
+            handed.push(format!("{}{app}", crate::air_traffic::FROM));
+        }
+        match instance::claim(&handed) {
             Role::Handed => return 0,
             Role::First(g) => Some(g),
         }
@@ -107,7 +117,7 @@ pub fn run(args: Vec<String>) -> i32 {
     shell.view().apply_download_ask(&shell);
     // The morning page, before the command line's addresses (they stay in front).
     copper_shell_core::daily::check::<crate::sys::calendar::WinCalendar, _>(&shell);
-    open_all(&shell, &open);
+    open_all(&shell, &open, from.as_deref());
     if crate::chrome::welcome::wanted(&shell, !open.is_empty()) {
         crate::chrome::welcome::show(&shell);
     }
@@ -119,6 +129,8 @@ pub fn run(args: Vec<String>) -> i32 {
     // The shell (and every page) lives as long as the loop runs; `quit`
     // already wrote everything down.
     drop(shell);
+    // Ctrl+K › Restore previous session: the files swapped, Copper again.
+    crate::session_restore::finish(guard);
     end(code)
 }
 
@@ -321,8 +333,9 @@ pub fn show_window(_shell: &Shell, chrome: &Rc<Chrome>) {
 /// What a later start handed over: open its addresses, or just come
 /// forward.
 fn handed(shell: &Shell, open: &[String]) {
+    let (open, from) = crate::air_traffic::split(open);
     sys::window::bring_forward(shell.view().chrome().window().hwnd());
-    open_all(shell, open);
+    open_all(shell, &open, from.as_deref());
 }
 
 /// Open the command line's addresses, the first in front.
@@ -330,8 +343,9 @@ fn handed(shell: &Shell, open: &[String]) {
 /// As on the Mac (`Browser.arrive` → `open`): a page gets a tab of its own
 /// even if the restored session has it open already, but a canvas that
 /// already has a tab is that tab (`CanvasTabs.already`), brought forward —
-/// never a second tab that would have to give way.
-fn open_all(shell: &Shell, open: &[String]) {
+/// never a second tab that would have to give way. Air Traffic Control's
+/// rules have their say first (`from`: the app that sent them).
+fn open_all(shell: &Shell, open: &[String], from: Option<&str>) {
     for (i, address) in open.iter().enumerate() {
         if crate::cloud::open_link(shell, address) {
             continue;
@@ -342,6 +356,9 @@ fn open_all(shell: &Shell, open: &[String]) {
                 if i == 0 {
                     shell.select(&tab);
                 }
+                continue;
+            }
+            if crate::air_traffic::route(shell, &url, from) {
                 continue;
             }
             shell.open(

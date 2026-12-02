@@ -19,12 +19,16 @@ pub mod item {
     pub const UNSAVE: u32 = 8;
     pub const CHANGE_LETTER: u32 = 9;
     pub const TAKE_OUT: u32 = 10;
+    pub const NEW_GROUP: u32 = 11;
+    pub const MOVE_TO: u32 = 12;
 }
 
 /// What the open menu is about.
 #[derive(Default)]
 pub struct Menus {
     pub tab: Option<TabId>,
+    /// Where the tab menu opened (its second menus open there too).
+    pub at: copper_win_ui::Point,
     /// The page menu's request, while it is open (`super::pagemenu`).
     pub page: Option<super::pagemenu::Pending>,
 }
@@ -38,6 +42,8 @@ pub struct TabFacts {
     pub several: bool,
     /// In a folder.
     pub filed: bool,
+    /// There are folders to move it to.
+    pub folders: bool,
 }
 
 /// The tab menu for a tab like `t`.
@@ -72,6 +78,16 @@ pub fn tab_menu(t: TabFacts) -> Menu {
         } else {
             m.item(item::SAVE, "&Keep in Saved")
         };
+    }
+    // The Group menu (Mac `GroupMenu`), flat: no submenus here.
+    if !t.pinned {
+        m = m.separator().item(item::NEW_GROUP, "New &Group from Tab");
+        if t.blank {
+            m = m.disabled();
+        }
+        if t.folders {
+            m = m.item(item::MOVE_TO, "&Move to Folder\u{2026}");
+        }
     }
     // Out of a folder in one click (Mac: `GroupMenu`).
     if t.filed {
