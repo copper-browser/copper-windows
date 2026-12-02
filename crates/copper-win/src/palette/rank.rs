@@ -17,6 +17,7 @@
 use copper_core::address::{pretty_str, strip_typed};
 use copper_core::browser::TabId;
 use copper_core::history::{self, Suggestion, SuggestionKind};
+use copper_core::search::{Answer, Found};
 
 /// Which card is asking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +91,8 @@ pub enum Action {
     Go(String),
     /// Run this command.
     Command(String),
+    /// Put this on the clipboard (a sum's value, `SearchEngines.run`).
+    Copy(String),
     /// Bring back a closed tab: the last one closed (`last`), or this
     /// address.
     Reopen { url: String, last: bool },
@@ -123,6 +126,7 @@ impl Row {
             Action::Switch(id) => format!("t:{}", id.0),
             Action::Go(u) => format!("g:{u}"),
             Action::Command(c) => format!("c:{c}"),
+            Action::Copy(v) => format!("x:{v}"),
             Action::Reopen { url, last } => format!("r:{last}:{url}"),
         }
     }
@@ -245,8 +249,14 @@ pub struct Inputs {
     pub typed: String,
     /// The engine's name ("Google").
     pub engine: String,
-    /// The engine's page for what was typed.
-    pub search: Option<String>,
+    /// What was typed as a search: the engine's page, or a !bang's site
+    /// (`SearchEngines.search`).
+    pub search: Option<Found>,
+    /// A sum or a `.new` shortcut, which leads (`SearchEngines.answer`).
+    pub answer: Option<Answer>,
+    /// The engine's completions for what was typed (`Ctrl+T` only, with
+    /// Search suggestions on): the phrase and its search.
+    pub suggestions: Vec<(String, String)>,
     /// What was typed, as a place, if it can be one (`Address.url(from:)`).
     pub address: Option<String>,
     /// This window's open tabs (this space and the pins), the selected
@@ -410,7 +420,8 @@ pub fn palette(inputs: &Inputs) -> Offers {
         }
     }
     // The search is always last: the way out when nothing known answers.
-    if let Some(url) = &inputs.search {
+    if let Some(found) = &inputs.search {
+        let url = found.url.to_string();
         list.push(Row {
             kind: Kind::Search,
             title: inputs.typed.clone(),
@@ -418,12 +429,14 @@ pub fn palette(inputs: &Inputs) -> Offers {
             badge: String::new(),
             hint: String::new(),
             action: Action::Go(url.clone()),
-            url: Some(url.clone()),
+            url: Some(url),
             glyph: None,
             section: Section::Search,
         });
     }
-    let rows = sectioned(dressed(list, &inputs.engine));
+    // A !bang's row says the site it searches.
+    let engine = inputs.search.as_ref().map_or(&inputs.engine, |f| &f.name);
+    let rows = sectioned(dressed(list, engine));
     let ending = completion(&inputs.typed, &rows);
     let default = (!rows.is_empty()).then_some(0);
     Offers {
@@ -501,6 +514,7 @@ fn strip(text: &str) -> String {
 fn canonical(row: &Row) -> String {
     match &row.action {
         Action::Command(id) => format!("copper://command/{id}"),
+        Action::Copy(v) => format!("copper://copy/{v}"),
         Action::Reopen { url, last } => format!("copper://reopen/{last}/{url}"),
         _ => {
             let u = row.url.as_deref().unwrap_or(&row.title);
@@ -710,6 +724,7 @@ mod cap {
     pub const RECENT: usize = 6;
     pub const ELSEWHERE: usize = 2;
     pub const CLOSED: usize = 2;
+    pub const SUGGESTIONS: usize = 4;
 }
 
 /// "Open" over a blank tab, which takes the page itself; "Open in New Tab"
@@ -857,11 +872,37 @@ pub fn launch(inputs: &Inputs) -> Offers {
     let mut searches: Vec<Row> = Vec::new();
     if is_address
         && !needle.contains("://")
-        && let Some(url) = &inputs.search
+        && let Some(found) = &inputs.search
     {
-        let row = search_row(query, url, &inputs.engine, page);
+        let row = search_row(found, page);
         if keep(&mut seen, &row) {
             searches.push(row);
+        }
+    }
+    // Then what the engine thinks you are typing (`Cap.suggestions`).
+    let mut phrases = 0;
+    for (phrase, url) in &inputs.suggestions {
+        if phrase.to_lowercase() == needle {
+            continue;
+        }
+        let row = Row {
+            kind: Kind::Search,
+            title: phrase.clone(),
+            detail: String::new(),
+            badge: String::new(),
+            hint: format!("Search {}", inputs.engine),
+            action: Action::Go(url.clone()),
+            url: Some(url.clone()),
+            glyph: None,
+            section: Section::Search,
+        };
+        if !keep(&mut seen, &row) {
+            continue;
+        }
+        searches.push(row);
+        phrases += 1;
+        if phrases == cap::SUGGESTIONS {
+            break;
         }
     }
     let mut rows: Vec<Row> = Vec::new();
@@ -897,7 +938,10 @@ pub fn launch(inputs: &Inputs) -> Offers {
 
 /// The row for the words themselves (`Launcher.top`).
 fn top_row(inputs: &Inputs, page: &str) -> Row {
-    let query = inputs.typed.trim();
+    // A sum (Return copies it) or a `.new` shortcut leads.
+    if let Some(answer) = &inputs.answer {
+        return answer_row(answer, page);
+    }
     if let Some(url) = &inputs.address {
         return Row {
             kind: Kind::Known,
@@ -911,24 +955,63 @@ fn top_row(inputs: &Inputs, page: &str) -> Row {
             section: Section::Lead,
         };
     }
-    let url = inputs
-        .search
-        .clone()
-        .unwrap_or_else(|| "https://www.google.com".into());
-    search_row(query, &url, &inputs.engine, page)
+    let query = inputs.typed.trim();
+    let found = inputs.search.clone().unwrap_or_else(|| Found {
+        url: url::Url::parse("https://www.google.com").expect("a fixed address"),
+        name: inputs.engine.clone(),
+        label: format!("Search {} for \u{201C}{query}\u{201D}", inputs.engine),
+    });
+    let mut row = search_row(&found, page);
+    // A !bang asked for a site by name, so it leads as an address does.
+    if copper_core::search::bangs::resolve(query).is_some() {
+        row.kind = Kind::Known;
+        row.section = Section::Lead;
+    }
+    row
 }
 
-fn search_row(query: &str, url: &str, engine: &str, page: &str) -> Row {
+fn search_row(found: &Found, page: &str) -> Row {
+    let url = found.url.to_string();
     Row {
         kind: Kind::Search,
-        title: format!("Search {engine} for \u{201C}{query}\u{201D}"),
+        title: found.label.clone(),
         detail: String::new(),
         badge: String::new(),
         hint: page.into(),
-        action: Action::Go(url.to_string()),
-        url: Some(url.to_string()),
+        action: Action::Go(url.clone()),
+        url: Some(url),
         glyph: None,
         section: Section::Search,
+    }
+}
+
+/// The row for a sum (`2*21 = 42`, Return copies) or a `.new` shortcut
+/// (`SearchEngines.answer`).
+pub fn answer_row(answer: &Answer, page: &str) -> Row {
+    match answer {
+        Answer::Sum { value, .. } => Row {
+            kind: Kind::Command,
+            title: answer.title(),
+            detail: String::new(),
+            badge: String::new(),
+            hint: "Copy".into(),
+            action: Action::Copy(value.clone()),
+            url: None,
+            // Segoe's CalculatorEqualTo, the Mac's `equal`.
+            glyph: Some('\u{E94E}'),
+            section: Section::Lead,
+        },
+        Answer::New { url, .. } => Row {
+            kind: Kind::Known,
+            title: answer.title(),
+            detail: host_of(url),
+            badge: String::new(),
+            hint: page.into(),
+            action: Action::Go((*url).to_string()),
+            url: Some((*url).to_string()),
+            glyph: None,
+            section: Section::Lead,
+        },
     }
 }
 
@@ -971,6 +1054,7 @@ fn host_raw(url: &str) -> String {
 fn launch_canonical(row: &Row) -> String {
     match &row.action {
         Action::Command(id) => format!("copper://command/{id}"),
+        Action::Copy(v) => format!("copper://copy/{v}"),
         Action::Reopen { url, last } => format!("copper://reopen/{last}/{url}"),
         _ => {
             let mut text = strip(row.url.as_deref().unwrap_or(&row.title));
@@ -1162,19 +1246,31 @@ pub fn address(inputs: &Inputs) -> Offers {
         .collect();
     let places: Vec<Suggestion> = rows.iter().filter_map(suggestion).collect();
     if inputs.address.is_none()
-        && let Some(url) = &inputs.search
+        && let Some(found) = &inputs.search
     {
+        let url = found.url.to_string();
         rows.push(Row {
             kind: Kind::Search,
             title: typed.to_string(),
-            detail: inputs.engine.clone(),
+            detail: found.name.clone(),
             badge: String::new(),
             hint: String::new(),
             action: Action::Go(url.clone()),
-            url: Some(url.clone()),
+            url: Some(url),
             glyph: None,
             section: Section::Plain,
         });
+    }
+    // A sum or a `.new` leads, and Return takes it rather than an ending.
+    if let Some(answer) = &inputs.answer {
+        let mut lead = answer_row(answer, "");
+        lead.section = Section::Plain;
+        rows.insert(0, lead);
+        return Offers {
+            rows,
+            default: None,
+            ending: None,
+        };
     }
     let ending = history::completion(typed, &places);
     Offers {
@@ -1371,13 +1467,14 @@ mod tests {
         }
     }
 
-    fn inputs(typed: &str) -> Inputs {
+    pub(super) fn inputs(typed: &str) -> Inputs {
         let address = copper_core::address::url_from_typed(typed).map(|u| u.to_string());
-        let engine = copper_core::address::SearchEngine::by_id("google");
+        let engine = copper_core::search::SearchEngine::by_id("google");
         Inputs {
             typed: typed.into(),
             engine: "Google".into(),
-            search: engine.url_for(typed).map(|u| u.to_string()),
+            search: copper_core::search::search(typed, engine),
+            answer: copper_core::search::answer(typed),
             address,
             ..Default::default()
         }
@@ -1659,6 +1756,84 @@ mod tests {
     }
 
     #[test]
+    fn launch_a_sum_leads_and_copies() {
+        let o = launch(&inputs("2*21"));
+        assert_eq!(o.rows[0].title, "2*21 = 42");
+        assert_eq!(o.rows[0].action, Action::Copy("42".into()));
+        assert_eq!(
+            (o.rows[0].hint.as_str(), o.rows[0].section),
+            ("Copy", Section::Lead)
+        );
+        assert_eq!(o.default, Some(0));
+        // The words can still be looked up, last.
+        assert_eq!(
+            o.rows.last().unwrap().title,
+            "Search Google for \u{201C}2*21\u{201D}"
+        );
+    }
+
+    #[test]
+    fn launch_dot_new_and_bangs_lead_like_addresses() {
+        let o = launch(&inputs("new doc"));
+        assert_eq!(o.rows[0].title, "New Google Doc");
+        assert_eq!(o.rows[0].detail, "docs.new");
+        assert_eq!(o.rows[0].action, Action::Go("https://docs.new".into()));
+        let o = launch(&inputs("!w paris"));
+        assert_eq!(
+            o.rows[0].title,
+            "Search Wikipedia for \u{201C}paris\u{201D}"
+        );
+        assert_eq!(
+            (o.rows[0].kind, o.rows[0].section),
+            (Kind::Known, Section::Lead)
+        );
+        assert_eq!(o.rows.len(), 1, "the same search is not said twice");
+        let o = launch(&inputs("!yt"));
+        assert_eq!(o.rows[0].title, "Open YouTube");
+    }
+
+    #[test]
+    fn launch_suggestions_follow_the_search_four_at_most() {
+        let mut i = inputs("cat");
+        i.suggestions = ["cat", "cats", "cat food", "catalog", "cat memes", "catan"]
+            .iter()
+            .map(|p| {
+                (
+                    p.to_string(),
+                    format!("https://www.google.com/search?q={p}"),
+                )
+            })
+            .collect();
+        let o = launch(&i);
+        assert_eq!(
+            titles(&o),
+            [
+                "Search Google for \u{201C}cat\u{201D}",
+                "cats",
+                "cat food",
+                "catalog",
+                "cat memes"
+            ]
+        );
+        assert_eq!(o.rows[1].hint, "Search Google");
+        assert!(o.rows.iter().all(|r| r.section == Section::Search));
+    }
+
+    #[test]
+    fn plain_field_leads_with_a_sum_and_offers_no_ending() {
+        let mut i = inputs("6/3");
+        i.visits = vec![Visit {
+            key: "6/3.com".into(),
+            title: String::new(),
+            url: "https://6/3.com".into(),
+        }];
+        let o = address(&i);
+        assert_eq!(o.rows[0].title, "6/3 = 2");
+        assert_eq!(o.ending, None);
+        assert_eq!(address(&inputs("!w paris")).rows[0].detail, "Wikipedia");
+    }
+
+    #[test]
     fn launch_port_is_spoken() {
         assert_eq!(spoken("http://localhost:3000/x"), "localhost:3000/x");
         assert_eq!(spoken("https://www.a.com/"), "a.com");
@@ -1876,12 +2051,7 @@ mod canvas_tests {
 
     #[test]
     fn canvas_rows_sit_under_bookmarks() {
-        let mut i = Inputs {
-            typed: "canvas".into(),
-            engine: "Google".into(),
-            search: Some("https://www.google.com/search?q=canvas".into()),
-            ..Default::default()
-        };
+        let mut i = super::tests::inputs("canvas");
         i.canvases = vec![c("Plan")];
         let o = palette(&i);
         assert_eq!(o.rows[0].title, "Open Canvas · Plan");

@@ -55,6 +55,26 @@ const fn ca(key: Key) -> Chord {
         },
     )
 }
+const fn as_(key: Key) -> Chord {
+    Chord::new(
+        key,
+        Mods {
+            ctrl: false,
+            shift: true,
+            alt: true,
+        },
+    )
+}
+const fn csa(key: Key) -> Chord {
+    Chord::new(
+        key,
+        Mods {
+            ctrl: true,
+            shift: true,
+            alt: true,
+        },
+    )
+}
 const fn a(key: Key) -> Chord {
     Chord::new(
         key,
@@ -102,6 +122,8 @@ pub const BINDINGS: &[(&str, &[Chord])] = &[
     ("new-tab", &[c(l('T'))]),
     ("new-private-tab", &[cs(l('N'))]),
     ("new-canvas", &[cs(l('E'))]),
+    // Little Copper (Mac ⌥⌘N).
+    ("little", &[ca(l('N'))]),
     // Before Bookmarks: the first binding of a chord wins (Mac ⌘⇧O).
     ("personal-canvas", &[cs(l('O'))]),
     ("close-tab", &[c(l('W')), c(Key::F(4))]),
@@ -122,7 +144,15 @@ pub const BINDINGS: &[(&str, &[Chord])] = &[
     ("select-tab-8", &[c(Key::Digit(8))]),
     ("select-tab-9", &[c(Key::Digit(9))]),
     ("pin-tab", &[cs(l('D'))]),
+    // The Mac's ⇧⌘C and ⌥⇧⌘C (the page's own Ctrl+Shift+C inspect is
+    // Ctrl+Shift+I's inspector here).
+    ("copy-address", &[cs(l('C'))]),
+    ("copy-markdown", &[csa(l('C'))]),
     ("clear-tabs", &[cs(l('K'))]),
+    // Mac ⌥⌘K (Ardia's Clean Up).
+    ("clean-up", &[ca(l('K'))]),
+    // Mac ⌃⇧G: Alt here, as the spaces' ⌃ keys (Ctrl+Shift+G finds back).
+    ("new-group", &[as_(l('G'))]),
     // The field and the palette.
     ("focus-field", &[c(l('L')), a(l('D')), k(Key::F(6))]),
     ("palette", &[c(l('K'))]),
@@ -134,6 +164,7 @@ pub const BINDINGS: &[(&str, &[Chord])] = &[
     ),
     ("hard-reload", &[cs(l('R')), s(Key::F(5)), c(Key::F(5))]),
     ("pause-media", &[cs(l('M'))]),
+    ("float-video", &[cs(l('P'))]),
     (
         "back",
         &[
@@ -324,6 +355,14 @@ mod tests {
         assert_eq!(t(Key::Letter('T'), true, true, false), Some("reopen-tab"));
         assert_eq!(t(Key::Letter('L'), true, false, false), Some("focus-field"));
         assert_eq!(t(Key::Letter('K'), true, false, false), Some("palette"));
+        assert_eq!(t(Key::Letter('K'), true, false, true), Some("clean-up"));
+        assert_eq!(t(Key::Letter('G'), false, true, true), Some("new-group"));
+        assert_eq!(
+            t(Key::Letter('G'), true, true, false),
+            Some("find-previous")
+        );
+        assert_eq!(t(Key::Letter('C'), true, true, false), Some("copy-address"));
+        assert_eq!(t(Key::Letter('C'), true, true, true), Some("copy-markdown"));
         assert_eq!(t(Key::Tab, true, false, false), Some("switch-tab"));
         assert_eq!(t(Key::Tab, true, true, false), Some("switch-tab-back"));
         assert_eq!(t(Key::PageDown, true, false, false), Some("next-tab"));
@@ -361,6 +400,7 @@ mod tests {
             Some("new-private-tab")
         );
         assert_eq!(t(Key::F(11), false, false, false), Some("fullscreen"));
+        assert_eq!(t(Key::Letter('N'), true, false, true), Some("little"));
         assert_eq!(t(Key::Escape, false, false, false), Some("escape"));
     }
 

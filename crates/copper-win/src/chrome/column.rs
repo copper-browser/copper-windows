@@ -17,6 +17,7 @@ use crate::platform::Icon;
 use copper_core::browser::TabId;
 use copper_shell_core::TabView;
 use copper_shell_core::folders::{self, FolderRow};
+use copper_shell_core::live_folders::{LiveFolder, LiveItem};
 use copper_shell_core::sidedrop::{self, Kind, Line, Target};
 use copper_win_ui::tokens::{metrics, motion, side};
 use copper_win_ui::win::Ui;
@@ -50,7 +51,20 @@ pub enum Hit {
     SpaceMark,
     /// A folder's line: open it or shut it.
     Folder(String),
+    /// Recently Cleaned at the foot of Today: its list.
+    Cleaned,
+    /// A live folder's line: open it or shut it.
+    Live(String),
+    /// A pull request in live folder `.0`: open it.
+    LiveItem(String, String),
+    /// Why live folder `.0` is empty: the fix (a token, a refresh).
+    LiveNote(String),
 }
+
+/// The copper of a live folder's dot (`DriveStyle.accent`).
+const COPPER: copper_win_ui::Color = copper_win_ui::Color::rgb(0.78, 0.45, 0.24);
+/// A shared folder that isn't syncing (`Palette.danger`).
+const DANGER: copper_win_ui::Color = copper_win_ui::Color::rgb(0.86, 0.26, 0.22);
 
 /// One tab's row (`Side.swift` 596–668): the mark, a private tab's
 /// `eye.slash`, the title, and at the end one 15-square place shared by the
@@ -72,6 +86,8 @@ struct Row {
 struct Head {
     node: NodeId,
     drawn: FolderRow,
+    /// Shared: whether it is syncing badly, and how it is doing.
+    shared: Option<(bool, String)>,
 }
 
 /// One step in per folder (`Folders.step`).
@@ -112,6 +128,9 @@ pub struct Column {
     /// The downloads door inside the address (the Downloads panel draws
     /// what it shows).
     pub downloads: doors::DownloadsDoor,
+    /// Above the foot: the mini player and What's New
+    /// (`crate::miniplayer`, `crate::whatsnew`).
+    pub cards: NodeId,
     address_text: NodeId,
     back: NodeId,
     forward: NodeId,
@@ -132,6 +151,15 @@ pub struct Column {
     header_drawn: Option<SpaceView>,
     divider: NodeId,
     new_tab: NodeId,
+    /// Recently Cleaned at the foot of Today, and its count.
+    cleaned: NodeId,
+    cleaned_count: NodeId,
+    /// The ring round a row another is let go onto (a folder of the two).
+    onto: NodeId,
+    /// The live folders at the foot of Saved: what they last drew, and
+    /// their lines in order.
+    live_drawn: Option<(Vec<LiveFolder>, bool)>,
+    live_lines: Vec<NodeId>,
     /// The chips' window (clipped) and the row that slides in it.
     chips: NodeId,
     chips_row: NodeId,
@@ -407,6 +435,25 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
             .hidden(true)
             .role(Role::None),
     );
+    // Onto a row: the row lit and ringed in the column's ink, as a folder
+    // lit for a drop (`SavedDropMark`), a little outside the row.
+    let onto = ui.tree.add(
+        scroll,
+        Node::new()
+            .absolute(copper_win_ui::Abs {
+                left: Some(side::INSET - 3.0),
+                top: Some(0.0),
+                right: Some(side::INSET - 3.0),
+                bottom: None,
+            })
+            .height(side::ROW + 6.0)
+            .radius(side::ROW_RADIUS + 2.0)
+            .fill(Swatch::Fade(Token::ColumnHover, 0.6))
+            .stroke(Swatch::Fade(Token::ColumnInk, 0.85), 1.5)
+            .layer()
+            .hidden(true)
+            .role(Role::None),
+    );
     // The header (`SpaceHeader`): the space's mark, its own door to
     // Settings › Spaces; the rest of the row is the space menu, with the
     // tab count and an ellipsis under the pointer.
@@ -513,6 +560,55 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
             .role(Role::None),
     );
     targets.insert(new_tab, Hit::NewTab);
+    // Recently Cleaned (`CleanedRow`): a quiet row at the foot of Today,
+    // there only while this space has something in it, with how many.
+    let cleaned = ui.tree.add(
+        list,
+        Node::row()
+            .height(side::ROW)
+            .shrink(0.0)
+            .padding(Insets::new(side::ROW_INSET, 0.0, side::ROW_TRAILING, 0.0))
+            .gap(side::MARK_GAP)
+            .align(Align::Center)
+            .radius(side::ROW_RADIUS)
+            .hover_fill(Token::ColumnHover)
+            .button("Recently Cleaned")
+            .tooltip("Recently Cleaned \u{2014} kept for a week, then gone")
+            .opacity(side::QUIET_REST)
+            .hidden(true),
+    );
+    ui.tree.add(
+        cleaned,
+        Node::glyph(glyph::ARCHIVE, side::QUIET_GLYPH, side::MARK)
+            .ink(Token::ColumnMuted)
+            .role(Role::None),
+    );
+    ui.tree.add(
+        cleaned,
+        Node::text("Recently Cleaned", side::TITLE_SIZE)
+            .ink(Token::ColumnMuted)
+            .grow(1.0)
+            .role(Role::None),
+    );
+    let cleaned_count = ui.tree.add(
+        cleaned,
+        Node::text("", 11.0)
+            .ink(Token::ColumnMuted)
+            .shrink(0.0)
+            .role(Role::None),
+    );
+    targets.insert(cleaned, Hit::Cleaned);
+
+    // The cards above the foot: the mini player, What's New.
+    let cards = ui.tree.add(
+        side_n,
+        Node::column()
+            .shrink(0.0)
+            .gap(6.0)
+            .padding(Insets::new(side::INSET, 6.0, side::INSET, 0.0))
+            .hidden(true),
+    );
+    crate::miniplayer::mount(ui, cards);
 
     // The foot: the doors, the space chips, a new space.
     let foot = ui.tree.add(
@@ -623,6 +719,7 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
         side: side_n,
         address,
         downloads,
+        cards,
         address_text,
         back,
         forward,
@@ -642,6 +739,11 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
         header_drawn: None,
         divider,
         new_tab,
+        cleaned,
+        cleaned_count,
+        onto,
+        live_drawn: None,
+        live_lines: Vec::new(),
         chips,
         chips_row,
         chips_drawn: Vec::new(),
@@ -701,6 +803,16 @@ impl Column {
         None
     }
 
+    /// The cards' room above the foot takes space only with a card in it.
+    pub fn sync_cards(&self, ui: &mut Ui) {
+        let any = ui
+            .tree
+            .children(self.cards)
+            .iter()
+            .any(|c| ui.tree.get(*c).is_some_and(|n| !n.style.hidden));
+        ui.tree.set_hidden(self.cards, !any);
+    }
+
     /// Draw `m`.
     pub fn sync(&mut self, ui: &mut Ui, images: &mut Images, m: &Model) {
         self.sync_nav(ui, m.nav);
@@ -710,8 +822,80 @@ impl Column {
         self.sync_header(ui, &m.space);
         crate::clear::sync_seam(ui, self.divider, m.clearable);
         crate::tidy::sync_seam(ui, self.divider, m.tidyable, m.tidy_busy);
-        self.sync_rows(ui, images, &m.visible.saved, &m.visible.today, &m.groups);
+        self.sync_live(ui, &m.live, m.live_refreshing);
+        self.sync_rows(
+            ui,
+            images,
+            &m.visible.saved,
+            &m.visible.today,
+            &m.groups,
+            &m.shared,
+        );
+        self.sync_cleaned(ui, m.cleaned);
         self.sync_chips(ui, &m.spaces);
+        crate::miniplayer::sync(ui, images, m.player.as_ref());
+    }
+
+    /// The live folders (`LiveFolderBlock`), at the foot of Saved: each a
+    /// line like a folder's (its own glyph, the unread count while shut)
+    /// and, open, a note saying why it is empty or its pull requests
+    /// stepped in under it, a copper dot on those changed since you opened
+    /// them. Drawn again whole when anything in them changes: they are few.
+    fn sync_live(&mut self, ui: &mut Ui, live: &[LiveFolder], refreshing: bool) {
+        let drawn = (live.to_vec(), refreshing);
+        if self.live_drawn.as_ref() == Some(&drawn) {
+            return;
+        }
+        for n in std::mem::take(&mut self.live_lines) {
+            self.forget_targets(ui, n);
+            ui.tree.remove(n);
+        }
+        let list = self.list;
+        for f in live {
+            let head = live_head(ui, list, f, refreshing);
+            self.targets.insert(head, Hit::Live(f.id.clone()));
+            self.live_lines.push(head);
+            if f.collapsed {
+                continue;
+            }
+            if let Some((words, g, danger)) = live_note(f) {
+                let ink = if danger {
+                    Swatch::Fixed(DANGER)
+                } else {
+                    Swatch::Token(Token::ColumnMuted)
+                };
+                let n = live_line(ui, list, g, ink, words, Swatch::Token(Token::ColumnMuted));
+                self.targets.insert(n, Hit::LiveNote(f.id.clone()));
+                self.live_lines.push(n);
+            }
+            for item in &f.items {
+                let n = live_item(ui, list, item, f.unread(item));
+                self.targets
+                    .insert(n, Hit::LiveItem(f.id.clone(), item.url.clone()));
+                self.live_lines.push(n);
+            }
+        }
+        self.live_drawn = Some(drawn);
+    }
+
+    /// Recently Cleaned's row: shown while this space has any, with how many.
+    fn sync_cleaned(&mut self, ui: &mut Ui, count: usize) {
+        ui.tree.set_hidden(self.cleaned, count == 0);
+        let words = count.to_string();
+        if count > 0 && ui.tree.get(self.cleaned_count).and_then(|n| n.text_str()) != Some(&words) {
+            ui.tree.set_text(self.cleaned_count, &words);
+            let name = format!(
+                "Recently Cleaned, {count} tab{}",
+                if count == 1 { "" } else { "s" }
+            );
+            ui.tree.edit(self.cleaned, |n| n.a11y.name = name);
+        }
+    }
+
+    /// Where Recently Cleaned's list opens: beside its row, window DIPs.
+    pub fn cleaned_menu_point(&self, ui: &Ui) -> Point {
+        let r = ui.tree.window_rect(self.cleaned);
+        Point::new(r.x + r.w, r.y)
     }
 
     /// Another space: its name and rows come in from the side the space
@@ -831,6 +1015,18 @@ impl Column {
 
     /// The spaces door `id` is part of (a chip, the header, its mark, the
     /// plus), for a right-click.
+    /// What `id`, or the nearest line it is inside, means.
+    pub fn hit_up(&self, ui: &Ui, id: NodeId) -> Option<Hit> {
+        let mut cur = Some(id);
+        while let Some(c) = cur {
+            if let Some(h) = self.targets.get(&c) {
+                return Some(h.clone());
+            }
+            cur = ui.tree.parent(c);
+        }
+        None
+    }
+
     pub fn space_hit(&self, ui: &Ui, id: NodeId) -> Option<Hit> {
         let mut cur = Some(id);
         while let Some(c) = cur {
@@ -920,6 +1116,7 @@ impl Column {
         saved: &[TabView<Icon>],
         today: &[TabView<Icon>],
         groups: &[copper_core::groups::TabGroup],
+        shared: &HashMap<String, (bool, String)>,
     ) {
         let wanted: Vec<&TabView<Icon>> = saved.iter().chain(today.iter()).collect();
         // Gone.
@@ -966,19 +1163,25 @@ impl Column {
             for line in lines {
                 if let FolderRow::Head { id, .. } = line {
                     let key = format!("{block}:{id}");
-                    if self.heads.get(&key).is_some_and(|h| &h.drawn != line) {
+                    let mark = shared.get(&id.to_ascii_uppercase()).cloned();
+                    if self
+                        .heads
+                        .get(&key)
+                        .is_some_and(|h| &h.drawn != line || h.shared != mark)
+                    {
                         let h = self.heads.remove(&key).expect("present");
                         self.forget_targets(ui, h.node);
                         ui.tree.remove(h.node);
                     }
                     if !self.heads.contains_key(&key) {
-                        let node = new_head(ui, self.list, line);
+                        let node = new_head(ui, self.list, line, mark.as_ref());
                         self.targets.insert(node, Hit::Folder(id.clone()));
                         self.heads.insert(
                             key.clone(),
                             Head {
                                 node,
                                 drawn: line.clone(),
+                                shared: mark,
                             },
                         );
                     }
@@ -1013,6 +1216,11 @@ impl Column {
             // The folders open above the line, by depth.
             let mut open: Vec<String> = Vec::new();
             if bi == 1 {
+                // The live folders, at the foot of Saved.
+                for n in &self.live_lines {
+                    order.push(*n);
+                    y += step;
+                }
                 order.push(self.divider);
                 order.push(self.new_tab);
                 if !today.is_empty() {
@@ -1073,6 +1281,7 @@ impl Column {
                 y += step;
             }
         }
+        order.push(self.cleaned);
         for t in &wanted {
             if !shown.contains(&t.id)
                 && let Some(r) = self.rows.get(&t.id)
@@ -1420,11 +1629,26 @@ impl Column {
         }
         let Some(Target::Spot(s)) = target else {
             ui.tree.set_hidden(self.marker, true);
+            ui.tree.set_hidden(self.onto, true);
             return;
         };
         // The marker's frame is in the scroll's content, the spot's y in
         // the window's.
         let top = ui.tree.window_rect(self.scroll).y - ui.tree.scroll_offset(self.scroll);
+        if let sidedrop::Anchor::Onto(id) = &s.anchor
+            && let Some(r) = self.rows.get(id)
+        {
+            let row = ui.tree.window_rect(r.node);
+            ui.tree.edit(self.onto, |n| {
+                if let Some(a) = n.style.absolute.as_mut() {
+                    a.top = Some(row.y - top - 3.0);
+                }
+            });
+            ui.tree.set_hidden(self.onto, false);
+            ui.tree.set_hidden(self.marker, true);
+            return;
+        }
+        ui.tree.set_hidden(self.onto, true);
         let left = side::INSET + s.depth as f32 * FOLDER_STEP;
         ui.tree.edit(self.marker, |n| {
             n.style.absolute = Some(copper_win_ui::Abs {
@@ -1443,6 +1667,7 @@ impl Column {
             ui.tree.animate(r.node, Prop::Opacity, 1.0, motion::QUICK);
         }
         ui.tree.set_hidden(self.marker, true);
+        ui.tree.set_hidden(self.onto, true);
         self.hide_pin_ghost(ui);
     }
 
@@ -1729,7 +1954,12 @@ fn new_row(ui: &mut Ui, list: NodeId, t: &TabView<Icon>, icon: Option<u32>) -> R
 /// A folder's line (`GroupHead`): a row like the tabs' — the folder in the
 /// mark column, shut solid in its colour or open in outline, then its name
 /// in the title's place, semibold; a shut one's count at the end.
-fn new_head(ui: &mut Ui, list: NodeId, line: &FolderRow) -> NodeId {
+fn new_head(
+    ui: &mut Ui,
+    list: NodeId,
+    line: &FolderRow,
+    shared: Option<&(bool, String)>,
+) -> NodeId {
     let FolderRow::Head {
         label,
         depth,
@@ -1808,9 +2038,28 @@ fn new_head(ui: &mut Ui, list: NodeId, line: &FolderRow) -> NodeId {
         Node::text(label, side::TITLE_SIZE)
             .weight(Weight::Semibold)
             .ink(Token::ColumnInk)
-            .grow(1.0)
+            .shrink(1.0)
             .role(Role::None),
     );
+    // Shared (`SharedFolderMark`): two small people beside the name, red
+    // with the reason under the pointer when it isn't syncing.
+    if let Some((bad, why)) = shared {
+        let ink = if *bad {
+            Swatch::Fixed(DANGER)
+        } else {
+            Swatch::Token(Token::ColumnMuted)
+        };
+        ui.tree.add(
+            node,
+            Node::glyph(glyph::PEOPLE, 10.0, 14.0)
+                .ink(ink)
+                .shrink(0.0)
+                .role(Role::None),
+        );
+        let why = why.clone();
+        ui.tree.edit(node, |n| n.tooltip = Some(why));
+    }
+    ui.tree.add(node, Node::new().grow(1.0).role(Role::None));
     if *collapsed && *count > 0 {
         ui.tree.add(
             node,
@@ -1822,6 +2071,167 @@ fn new_head(ui: &mut Ui, list: NodeId, line: &FolderRow) -> NodeId {
         );
     }
     node
+}
+
+/// Why a live folder shows no pull requests, if it says (`LiveFolderView`):
+/// the words, the glyph, whether it is a problem.
+fn live_note(f: &LiveFolder) -> Option<(&str, char, bool)> {
+    if let Some(p) = &f.problem {
+        Some((p.as_str(), glyph::WARNING, true))
+    } else if f.refreshed.is_some() && f.items.is_empty() {
+        Some(("No open pull requests", glyph::CHECK, false))
+    } else if f.refreshed.is_none() {
+        Some(("Loading\u{2026}", glyph::RELOAD, false))
+    } else {
+        None
+    }
+}
+
+/// A live folder's line: the folder's glyph in the space's colour, the
+/// name, and at the end a ring while it fills or, shut, how many changed.
+fn live_head(ui: &mut Ui, list: NodeId, f: &LiveFolder, refreshing: bool) -> NodeId {
+    let node = ui.tree.add(
+        list,
+        Node::row()
+            .height(side::ROW)
+            .shrink(0.0)
+            .padding(Insets::new(side::ROW_INSET, 0.0, side::ROW_TRAILING, 0.0))
+            .gap(side::MARK_GAP)
+            .align(Align::Center)
+            .radius(side::ROW_RADIUS)
+            .hover_fill(Token::ColumnHover)
+            .button(&f.name)
+            .tooltip("GitHub pull requests \u{2014} right-click to refresh")
+            .role(Role::ListItem),
+    );
+    let dark = ui.theme().dark;
+    let ink = match ui.theme().space.and_then(|t| t.hue()) {
+        Some(h) if dark => Swatch::Fixed(copper_win_ui::Color::hsb(h, 0.52, 0.82)),
+        Some(h) => Swatch::Fixed(copper_win_ui::Color::hsb(h, 0.82, 0.66)),
+        None => Swatch::Token(Token::ColumnMuted),
+    };
+    ui.tree.add(
+        node,
+        Node::glyph(glyph::CODE, 13.0, side::MARK)
+            .ink(ink)
+            .shrink(0.0)
+            .role(Role::None),
+    );
+    ui.tree.add(
+        node,
+        Node::text(&f.name, side::TITLE_SIZE)
+            .weight(Weight::Semibold)
+            .ink(Token::ColumnInk)
+            .grow(1.0)
+            .role(Role::None),
+    );
+    let unread = f.unread_count();
+    if refreshing {
+        ui.tree.add(
+            node,
+            Node::ring(10.0, 1.4)
+                .ink(Swatch::Fade(Token::ColumnMuted, 0.7))
+                .role(Role::None),
+        );
+    } else if f.collapsed && unread > 0 {
+        ui.tree.add(
+            node,
+            Node::text(&unread.to_string(), 11.0)
+                .ink(Token::ColumnMuted)
+                .shrink(0.0)
+                .role(Role::None),
+        );
+        ui.tree.add(node, live_dot());
+    }
+    node
+}
+
+/// One pull request (`LiveItemRow`): an eye for a review asked of you,
+/// else the pull request glyph; the title, grey for a draft; the copper dot
+/// when it changed since you opened it. The pointer shows the repository,
+/// number and author.
+fn live_item(ui: &mut Ui, list: NodeId, item: &LiveItem, unread: bool) -> NodeId {
+    let ink = if item.draft {
+        Swatch::Token(Token::ColumnMuted)
+    } else {
+        Swatch::Token(Token::ColumnInk)
+    };
+    let g = if item.review { glyph::EYE } else { glyph::CODE };
+    let n = live_line(
+        ui,
+        list,
+        g,
+        Swatch::Token(Token::ColumnMuted),
+        &item.title,
+        ink,
+    );
+    let tip = format!(
+        "{} #{} \u{b7} {}{}",
+        item.repo,
+        item.number,
+        item.author,
+        if item.draft { " \u{b7} Draft" } else { "" }
+    );
+    ui.tree.edit(n, |node| node.tooltip = Some(tip));
+    if unread {
+        ui.tree.add(n, live_dot());
+    }
+    n
+}
+
+/// A line stepped in under a live folder: a glyph and words.
+fn live_line(
+    ui: &mut Ui,
+    list: NodeId,
+    g: char,
+    mark_ink: Swatch,
+    words: &str,
+    ink: Swatch,
+) -> NodeId {
+    let node = ui.tree.add(
+        list,
+        Node::row()
+            .height(side::ROW)
+            .shrink(0.0)
+            .padding(Insets::new(
+                side::ROW_INSET + FOLDER_STEP,
+                0.0,
+                side::ROW_TRAILING,
+                0.0,
+            ))
+            .gap(side::MARK_GAP)
+            .align(Align::Center)
+            .radius(side::ROW_RADIUS)
+            .hover_fill(Token::ColumnHover)
+            .button(words)
+            .role(Role::ListItem),
+    );
+    ui.tree.add(
+        node,
+        Node::glyph(g, 11.0, side::MARK)
+            .ink(mark_ink)
+            .shrink(0.0)
+            .role(Role::None),
+    );
+    ui.tree.add(
+        node,
+        Node::text(words, side::TITLE_SIZE)
+            .ink(ink)
+            .grow(1.0)
+            .shrink(1.0)
+            .role(Role::None),
+    );
+    node
+}
+
+/// The copper dot: new or changed since you looked.
+fn live_dot() -> Node {
+    Node::new()
+        .size(6.0, 6.0)
+        .radius(3.0)
+        .fill(Swatch::Fixed(COPPER))
+        .shrink(0.0)
+        .role(Role::None)
 }
 
 fn update_row(ui: &mut Ui, r: &mut Row, d: &Drawn, icon: Option<u32>) {
