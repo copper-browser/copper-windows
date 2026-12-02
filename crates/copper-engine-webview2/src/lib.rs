@@ -57,4 +57,6 @@ pub use win::engine::{EngineConfig, WebView2Engine};
 #[cfg(windows)]
 pub use win::page::{ContextMenuReply, WebView2Page};
 #[cfg(windows)]
+pub use win::process;
+#[cfg(windows)]
 pub use win::profile::WebView2Profile;

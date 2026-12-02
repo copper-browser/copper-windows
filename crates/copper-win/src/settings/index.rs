@@ -7,10 +7,13 @@ use super::form::Form;
 use super::search::Entry;
 
 /// The rail's groups and their pages, in order (`SettingsIndex.swift`
-/// `Group`, `railOrder`: ten pages since Copper#115). A registered page
+/// `Group`, `railOrder`: eleven pages since Copper#224). A registered page
 /// this table doesn't name goes at the end of `Copper`.
 pub const GROUPS: &[(&str, &[&str])] = &[
-    ("Browsing", &["general", "tabs", "spaces", "extensions"]),
+    (
+        "Browsing",
+        &["general", "tabs", "spaces", "extensions", "shortcuts"],
+    ),
     ("AI & agents", &["intelligence", "agents"]),
     ("Data & privacy", &["passwords", "privacy"]),
     ("Copper", &["cloud", "about"]),
@@ -80,6 +83,17 @@ pub fn page_keywords(id: &str) -> &'static [&'static str] {
             "talk",
         ],
         "agents" => &["mcp", "proxy", "bot", "bots", "automation", "agent"],
+        "shortcuts" => &[
+            "keyboard shortcuts",
+            "shortcuts",
+            "hotkeys",
+            "keys",
+            "keyboard",
+            "key bindings",
+            "rebind",
+            "remap",
+            "cheat sheet",
+        ],
         "cloud" => &["sync", "account", "canvas", "devices", "backup"],
         "extensions" => &[
             "add-ons",

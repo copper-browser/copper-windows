@@ -65,6 +65,8 @@ pub fn handle(chrome: &Rc<Chrome>, e: Event) {
             crate::panels::field_event(&shell, id, &e);
         }
         Event::Key { key, mods, focused } => key_event(chrome, &shell, key, mods, focused),
+        // Settings › Shortcuts listening: the keys are the recorder's.
+        Event::Typed(_) if crate::settings::pages::shortcuts::recording() => {}
         Event::Typed(c) => {
             crate::panels::typed(&shell, c);
         }
@@ -361,6 +363,10 @@ pub fn duplicate(shell: &Shell, tab: &TabId) {
 
 /// Keys the chrome's focused node did not use.
 fn key_event(chrome: &Rc<Chrome>, shell: &Shell, key: Key, mods: Mods, focused: Option<NodeId>) {
+    // Settings › Shortcuts listening for a command's new keys.
+    if crate::settings::pages::shortcuts::press(shell, key, mods) {
+        return;
+    }
     if super::welcome::key_event(shell, key, mods) {
         return;
     }
@@ -518,9 +524,56 @@ pub fn apply_layout(ui: &mut Ui, st: &mut State) {
             );
         }
     }
-    // The band is the caption buttons' room over the page.
+    // The band is the caption buttons' room over the page; on the right,
+    // the column has the same room over its top.
     ui.tree.set_hidden(st.ids.band, !side || st.full);
+    ui.tree
+        .set_hidden(st.ids.cap, !(column && st.right) || st.full);
     ui.tree.set_hidden(st.ids.unfold, !(side && st.folded));
-    let edge = if column { 1.0 } else { 0.0 };
-    ui.tree.edit(st.ids.well, |n| n.style.padding.left = edge);
+    // The column on the left or the right of the page, as wide as dragged;
+    // its edge grip on the page's side.
+    let right = st.right && side;
+    ui.tree.reorder(st.column.side, usize::from(right));
+    let width = st.width;
+    ui.tree.edit(st.column.side, |n| {
+        n.style.width = copper_win_ui::Dim::Px(width)
+    });
+    ui.tree.edit(st.ids.edge, |n| {
+        n.style.absolute = Some(copper_win_ui::Abs {
+            left: right.then_some(0.0),
+            top: Some(0.0),
+            right: (!right).then_some(0.0),
+            bottom: Some(0.0),
+        })
+    });
+    // Round the page: the space's ground, a margin on every side but the
+    // column's (Mac `PageFrame`), or the column's hairline edge alone.
+    let m = if st.immersed { 0.0 } else { st.frame.margin() };
+    let (fill, padding) = if m > 0.0 {
+        let beside = if column { 0.0 } else { m };
+        let top = if side { 0.0 } else { m };
+        let (left, right_pad) = if right { (m, beside) } else { (beside, m) };
+        (
+            copper_win_ui::Swatch::Clear,
+            copper_win_ui::Insets::new(left, top, right_pad, m),
+        )
+    } else {
+        let edge = if column { 1.0 } else { 0.0 };
+        let (left, right_pad) = if right { (0.0, edge) } else { (edge, 0.0) };
+        (
+            copper_win_ui::Swatch::Fade(
+                copper_win_ui::Token::ColumnHairline,
+                copper_win_ui::tokens::side::EDGE_ALPHA,
+            ),
+            copper_win_ui::Insets::new(left, 0.0, right_pad, 0.0),
+        )
+    };
+    ui.tree.edit(st.ids.well, |n| {
+        n.style.padding = padding;
+        n.look.fill = fill;
+    });
+    // Its corner (the page itself stays square on Windows: its surface is
+    // clipped to rectangles).
+    let corner = if st.immersed { 0.0 } else { st.frame.corner() };
+    ui.tree.edit(st.stage.stage, |n| n.look.radius = corner);
 }

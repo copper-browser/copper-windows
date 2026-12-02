@@ -37,7 +37,7 @@ mod manager;
 #[cfg(windows)]
 mod movein;
 #[cfg(windows)]
-mod pages;
+pub(crate) mod pages;
 #[cfg(windows)]
 mod panel;
 #[cfg(windows)]

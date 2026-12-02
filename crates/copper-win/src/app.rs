@@ -271,6 +271,8 @@ fn build(opts: Options) -> Shell {
     });
     shell.view().chrome().attach(&shell);
     crate::actions::register(&shell);
+    // Your own keys (Settings › Shortcuts) over the defaults.
+    crate::keys::set_overrides(shell.settings().shortcuts());
     perf::step("actions");
     crate::features::register(&shell);
     perf::step("features");

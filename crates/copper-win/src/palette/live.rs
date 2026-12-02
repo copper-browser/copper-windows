@@ -752,7 +752,7 @@ fn active_blank(shell: &Shell) -> bool {
 }
 
 /// Select tab `id`, in its own space (`Spaces.reveal`).
-fn switch_to(shell: &Shell, id: &TabId) {
+pub fn switch_to(shell: &Shell, id: &TabId) {
     let space = {
         let b = shell.browser();
         let current = b.current_space_id().to_string();

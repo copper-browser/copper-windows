@@ -13,6 +13,11 @@
 //! its kind it takes that one's place at once ([`Shell::drop_tab`]), a
 //! favourite among favourites, a title among titles.
 //!
+//! Carried over the page (Mac `SplitDrop`), a row lights the place its pane
+//! would take near the page's left, right or bottom edge (along a split's
+//! own axis once there is one); let go there and the tab joins the split
+//! at that end. Over the page anywhere else the drop is nobody's.
+//!
 //! [`DRAG_FROM`]: super::column::DRAG_FROM
 
 use crate::platform::Shell;
@@ -118,19 +123,38 @@ pub fn pointer(shell: &Shell) {
                 }
                 let (y0, y) = (p0.y, p.y);
                 if HELD.with(|h| h.borrow().is_none()) {
-                    if (y - y0).abs() < super::column::DRAG_FROM {
+                    // Up and down the column, or across onto the page.
+                    if (y - y0).abs() < super::column::DRAG_FROM
+                        && (p.x - p0.x).abs() < super::column::DRAG_FROM
+                    {
                         return false;
                     }
                     let held = Held::of(&shell, &id);
                     chrome.read(|ui, st| st.column.lift(ui, &id));
                     HELD.with(|h| *h.borrow_mut() = Some(held));
                 }
+                let splits = Held::may_split(&shell, &id);
                 HELD.with(|h| {
                     let mut h = h.borrow_mut();
                     let Some(held) = h.as_mut() else { return };
                     chrome.read(|ui, st| {
-                        held.target = held.target(&st.column.drop_layout(ui), y);
-                        st.column.show_drop(ui, held.target.as_ref());
+                        held.page = if splits {
+                            st.stage.drop_zone(ui, p)
+                        } else {
+                            None
+                        };
+                        match held.page {
+                            Some(edge) => {
+                                held.target = None;
+                                st.column.show_drop(ui, None);
+                                st.stage.show_drop(ui, edge);
+                            }
+                            None => {
+                                st.stage.show_drop(ui, None);
+                                held.target = held.target(&st.column.drop_layout(ui), y);
+                                st.column.show_drop(ui, held.target.as_ref());
+                            }
+                        }
                     });
                 });
             }
@@ -148,7 +172,10 @@ pub fn pointer(shell: &Shell) {
                     return false;
                 }
                 chrome.read(end);
-                let Some(Held { id, target, .. }) = HELD.with(|h| h.borrow_mut().take()) else {
+                let Some(Held {
+                    id, target, page, ..
+                }) = HELD.with(|h| h.borrow_mut().take())
+                else {
                     return false;
                 };
                 DRAGGED.with(|d| *d.borrow_mut() = Some(id.clone()));
@@ -159,6 +186,10 @@ pub fn pointer(shell: &Shell) {
                     let Some(shell) = weak.upgrade() else {
                         return;
                     };
+                    if let Some(Some(edge)) = page {
+                        crate::split::open_beside(&shell, &id, edge);
+                        return;
+                    }
                     match target {
                         Some(Target::Pins) => {
                             shell.pin(&id);
@@ -250,6 +281,9 @@ struct Held {
     row: Vec<(TabId, bool, Option<String>)>,
     folders: Vec<copper_core::groups::TabGroup>,
     target: Option<Target>,
+    /// Over the page: the edge its pane would take (`Some(None)`: the
+    /// middle, nobody's drop).
+    page: Option<Option<copper_shell_core::split::Edge>>,
 }
 
 impl Held {
@@ -265,7 +299,15 @@ impl Held {
                 .collect(),
             folders: groups::all(shell),
             target: None,
+            page: None,
         }
+    }
+
+    /// Whether `id` may join the page on the stage: not the tab shown, nor
+    /// one of its split's.
+    fn may_split(shell: &Shell, id: &TabId) -> bool {
+        shell.active_id().is_some_and(|a| a != *id)
+            && !shell.split_shown().is_some_and(|l| l.tabs.contains(id))
     }
 
     /// Where it would land with the pointer at `y`; `None` over its own
@@ -290,6 +332,7 @@ impl Held {
 
 /// Put the row in the hand back down, and what showed where it would go.
 fn end(ui: &mut copper_win_ui::win::Ui, st: &mut super::State) {
+    st.stage.show_drop(ui, None);
     if let Some(id) = HELD.with(|h| h.borrow().as_ref().map(|h| h.id.clone())) {
         st.column.end_drag(ui, &id);
     }

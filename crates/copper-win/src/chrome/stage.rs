@@ -2,20 +2,24 @@
 //!
 //! Each live page has a pane — its slot, and over it the page's status
 //! when the page could not be shown (offline, crashed, refused) with the
-//! button that retries. One pane is shown at a time; switching tabs only
-//! flips which, so a tab switch costs no navigation and no relayout of
-//! the page. Over the panes: the progress line along the top and the
-//! hovered link's address at the bottom.
+//! button that retries. One pane is shown at a time — or, for a split, two
+//! or three side by side or stacked, each its share of the room, a gutter
+//! between that drags (Mac `Fork/Split.swift`); switching tabs only flips
+//! which, so a tab switch costs no navigation and no relayout of the page.
+//! Over the panes: the progress line along the top and the hovered link's
+//! address at the bottom.
 
 use crate::slot::PageHost;
 use copper_core::browser::TabId;
 use copper_engine::Backstage;
 use copper_engine_webview2::{WebView2Backstage, WebView2Page};
 use copper_shell_core::PageStatus;
+use copper_shell_core::split;
 use copper_win_ui::tokens::motion;
 use copper_win_ui::win::Ui;
 use copper_win_ui::{
-    Abs, Align, Insets, Justify, Node, NodeId, Prop, Role, TextAlign, Token, Trim, Weight,
+    Abs, Align, Cursor, Dir, Insets, Justify, Node, NodeId, Prop, Role, Swatch, TextAlign, Token,
+    Trim, Weight,
 };
 use std::collections::HashMap;
 
@@ -55,6 +59,12 @@ pub struct Stage {
     /// Status to show for a tab, kept until its pane exists.
     statuses: HashMap<TabId, PageStatus>,
     shown: Option<TabId>,
+    /// The split on the stage around `shown`, if there is one.
+    split: Option<split::Layout>,
+    /// The gutters between the split's panes (made as needed, two at most).
+    dividers: Vec<NodeId>,
+    /// Where a row carried over the page would land (`SplitDrop`).
+    preview: NodeId,
     loading: bool,
 }
 
@@ -132,8 +142,22 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Stage {
             .shrink(1.0)
             .role(Role::None),
     );
+    // A row carried over the page: the place its pane would take, lit.
+    let preview = ui.tree.add(
+        stage,
+        Node::new()
+            .absolute(Abs::FILL)
+            .radius(9.0)
+            .fill(Swatch::Fade(Token::Accent, 0.18))
+            .stroke(Token::Accent, 2.0)
+            .layer()
+            .inert()
+            .hidden(true)
+            .role(Role::None),
+    );
     Stage {
         stage,
+        preview,
         progress,
         progress_ticket: 0,
         hover,
@@ -141,6 +165,8 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Stage {
         panes: HashMap::new(),
         statuses: HashMap::new(),
         shown: None,
+        split: None,
+        dividers: Vec::new(),
         loading: false,
     }
 }
@@ -177,6 +203,197 @@ impl Stage {
         self.shown.as_ref()
     }
 
+    /// Every tab with a pane on screen: the split's, or the one shown.
+    fn on_stage(&self) -> Vec<TabId> {
+        match &self.split {
+            Some(l) => l.tabs.clone(),
+            None => self.shown.iter().cloned().collect(),
+        }
+    }
+
+    /// The split on the stage.
+    pub fn split(&self) -> Option<&split::Layout> {
+        self.split.as_ref()
+    }
+
+    /// The gutters, for the drag that pulls them.
+    pub fn dividers(&self) -> &[NodeId] {
+        &self.dividers
+    }
+
+    /// The tab whose pane is under window point `x`, `y` (DIPs), while a
+    /// split is on the stage.
+    pub fn pane_at(&self, ui: &Ui, x: f32, y: f32) -> Option<TabId> {
+        let l = self.split.as_ref()?;
+        l.tabs.iter().find_map(|t| {
+            let r = ui.tree.window_rect(self.panes.get(t)?.pane);
+            (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h).then(|| t.clone())
+        })
+    }
+
+    /// The pointer at window point `p` (DIPs) with a row in the hand:
+    /// `None` off the page; over it, the edge its pane would take there
+    /// (`None` in the middle, or with the split full).
+    pub fn drop_zone(&self, ui: &Ui, p: copper_win_ui::Point) -> Option<Option<split::Edge>> {
+        let r = ui.tree.window_rect(self.stage);
+        let frame = split::Rect {
+            x: f64::from(r.x),
+            y: f64::from(r.y),
+            w: f64::from(r.w),
+            h: f64::from(r.h),
+        };
+        if !frame.contains(f64::from(p.x), f64::from(p.y)) || self.shown.is_none() {
+            return None;
+        }
+        let (count, stacked) = self
+            .split
+            .as_ref()
+            .map_or((1, false), |l| (l.tabs.len(), l.stacked));
+        Some(split::zone(
+            f64::from(p.x),
+            f64::from(p.y),
+            frame,
+            count,
+            stacked,
+        ))
+    }
+
+    /// Light the place a pane dropped at `edge` would take (`None`: none).
+    pub fn show_drop(&mut self, ui: &mut Ui, edge: Option<split::Edge>) {
+        let Some(edge) = edge else {
+            ui.tree.set_hidden(self.preview, true);
+            return;
+        };
+        let r = ui.tree.window_rect(self.stage);
+        let count = self.split.as_ref().map_or(1, |l| l.tabs.len());
+        let place = split::place(edge, f64::from(r.w), f64::from(r.h), count);
+        const IN: f32 = 6.0;
+        ui.tree.edit(self.preview, |n| {
+            n.style.absolute = Some(Abs {
+                left: Some(place.x as f32 + IN),
+                top: Some(place.y as f32 + IN),
+                right: None,
+                bottom: None,
+            });
+            n.style.width = copper_win_ui::Dim::Px((place.w as f32 - 2.0 * IN).max(0.0));
+            n.style.height = copper_win_ui::Dim::Px((place.h as f32 - 2.0 * IN).max(0.0));
+        });
+        ui.tree.reorder(self.preview, usize::MAX);
+        ui.tree.set_hidden(self.preview, false);
+    }
+
+    /// A divider being pulled: the panes take these shares now (kept on
+    /// the tabs when it is let go).
+    pub fn set_shares(&mut self, ui: &mut Ui, shares: Vec<f64>) {
+        if let Some(l) = self.split.as_mut()
+            && l.shares.len() == shares.len()
+        {
+            l.shares = shares;
+            self.lay_out(ui);
+        }
+    }
+
+    /// The split's span along its axis, gutters taken out, and where it
+    /// starts (window DIPs).
+    pub fn split_span(&self, ui: &Ui) -> Option<(f64, f64)> {
+        let l = self.split.as_ref()?;
+        let first = self.panes.get(l.tabs.first()?)?;
+        let start = ui.tree.window_rect(first.pane);
+        let mut span = 0.0;
+        for t in &l.tabs {
+            let r = ui.tree.window_rect(self.panes.get(t)?.pane);
+            span += f64::from(if l.stacked { r.h } else { r.w });
+        }
+        let at = f64::from(if l.stacked { start.y } else { start.x });
+        Some((at, span))
+    }
+
+    /// Lay the panes out: the split's in its order, each its share, a
+    /// gutter between; or each pane over the whole stage.
+    fn lay_out(&mut self, ui: &mut Ui) {
+        let Some(l) = self.split.clone() else {
+            ui.tree.edit(self.stage, |n| {
+                n.style.dir = Dir::Stack;
+                n.look.fill = Token::Ground.into();
+            });
+            for p in self.panes.values() {
+                ui.tree.edit(p.pane, |n| {
+                    n.style.absolute = Some(Abs::FILL);
+                    n.style.grow = 0.0;
+                    n.style.min_w = 0.0;
+                    n.style.min_h = 0.0;
+                });
+            }
+            for d in &self.dividers {
+                ui.tree.set_hidden(*d, true);
+            }
+            return;
+        };
+        let stacked = l.stacked;
+        // The gutters show what is round the page, not the page's ground.
+        ui.tree.edit(self.stage, |n| {
+            n.style.dir = if stacked { Dir::Column } else { Dir::Row };
+            n.look.fill = Swatch::Clear;
+        });
+        while self.dividers.len() + 1 < l.tabs.len() {
+            let d = ui.tree.add(
+                self.stage,
+                Node::new()
+                    .hover_fill(Swatch::Fade(Token::Accent, 0.35))
+                    .hit()
+                    .layer()
+                    .tooltip("Drag to resize · double-click to even out")
+                    .role(Role::None),
+            );
+            self.dividers.push(d);
+        }
+        let mut at = 0;
+        for (i, t) in l.tabs.iter().enumerate() {
+            if i > 0 {
+                let d = self.dividers[i - 1];
+                ui.tree.reorder(d, at);
+                ui.tree.set_hidden(d, false);
+                let g = split::GUTTER as f32;
+                ui.tree.edit(d, |n| {
+                    n.cursor = if stacked {
+                        Cursor::ResizeNs
+                    } else {
+                        Cursor::ResizeEw
+                    };
+                    n.style.width = if stacked {
+                        copper_win_ui::Dim::Auto
+                    } else {
+                        copper_win_ui::Dim::Px(g)
+                    };
+                    n.style.height = if stacked {
+                        copper_win_ui::Dim::Px(g)
+                    } else {
+                        copper_win_ui::Dim::Auto
+                    };
+                });
+                at += 1;
+            }
+            if let Some(p) = self.panes.get(t) {
+                ui.tree.reorder(p.pane, at);
+                let share = l.shares[i] as f32;
+                ui.tree.edit(p.pane, |n| {
+                    n.style.absolute = None;
+                    n.style.grow = share;
+                    n.style.min_w = if stacked { 0.0 } else { split::LEAST as f32 };
+                    n.style.min_h = if stacked {
+                        split::LEAST_TALL as f32
+                    } else {
+                        0.0
+                    };
+                });
+                at += 1;
+            }
+        }
+        for d in self.dividers.iter().skip(l.tabs.len().saturating_sub(1)) {
+            ui.tree.set_hidden(*d, true);
+        }
+    }
+
     /// Give `tab`'s page a pane (hidden until shown).
     pub fn add_page(&mut self, ui: &mut Ui, tab: &TabId, page: WebView2Page) {
         if self.panes.contains_key(tab) {
@@ -184,7 +401,7 @@ impl Stage {
         }
         // The shell may show a tab before its page exists: then the pane
         // comes up shown.
-        let shown = self.shown.as_ref() == Some(tab);
+        let shown = self.on_stage().contains(tab);
         let pane = ui.tree.insert(
             self.stage,
             0,
@@ -306,10 +523,13 @@ impl Stage {
         if let Some(s) = self.statuses.get(tab) {
             fill_status(ui, &p, Some(s));
         }
-        if self.shown.as_ref() == Some(tab) {
+        if shown {
             ui.tree.set_hidden(pane, false);
         }
         self.panes.insert(tab.clone(), p);
+        if self.split.is_some() {
+            self.lay_out(ui);
+        }
     }
 
     /// The page went away: its pane with it.
@@ -324,38 +544,57 @@ impl Stage {
     /// Show `tab`'s pane (`None`: an empty stage). A page lent to the
     /// backstage comes onto the pane while it is shown and goes back when
     /// it is not (`copper_engine::Backstage::hand_off`).
-    pub fn show(&mut self, ui: &mut Ui, tab: Option<&TabId>, backstage: &WebView2Backstage) {
-        if self.shown.as_ref() == tab {
+    ///
+    /// With `split`, its other panes show beside `tab`'s.
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        tab: Option<&TabId>,
+        split: Option<split::Layout>,
+        backstage: &WebView2Backstage,
+    ) {
+        let split = split.filter(|l| tab.is_some_and(|t| l.tabs.contains(t)));
+        if self.shown.as_ref() == tab && self.split == split {
             return;
         }
-        if let Some(old) = self.shown.take()
-            && let Some(p) = self.panes.get(&old)
-        {
-            ui.tree.set_hidden(p.pane, true);
-            if p.lent {
-                // Detached, the page goes back to the backstage.
-                ui.remove_slot(p.slot);
+        let before = self.on_stage();
+        let after: Vec<TabId> = match &split {
+            Some(l) => l.tabs.clone(),
+            None => tab.iter().map(|t| (*t).clone()).collect(),
+        };
+        for old in before.iter().filter(|t| !after.contains(t)) {
+            if let Some(p) = self.panes.get(old) {
+                ui.tree.set_hidden(p.pane, true);
+                if p.lent {
+                    // Detached, the page goes back to the backstage.
+                    ui.remove_slot(p.slot);
+                }
             }
         }
-        if let Some(t) = tab
-            && let Some(p) = self.panes.get(t)
-        {
-            if p.lent {
-                backstage.hand_off(&p.page);
-                ui.set_slot(p.slot, Box::new(PageHost::new(p.page.clone())));
+        for t in after.iter().filter(|t| !before.contains(t)) {
+            if let Some(p) = self.panes.get(t) {
+                if p.lent {
+                    backstage.hand_off(&p.page);
+                    ui.set_slot(p.slot, Box::new(PageHost::new(p.page.clone())));
+                }
+                ui.tree.set_hidden(p.pane, false);
             }
-            ui.tree.set_hidden(p.pane, false);
         }
+        let moved = self.shown.as_ref() != tab;
         self.shown = tab.cloned();
-        self.set_hover(ui, None);
-        crate::cover::shown(ui, tab);
+        self.split = split;
+        self.lay_out(ui);
+        if moved {
+            self.set_hover(ui, None);
+            crate::cover::shown(ui, tab);
+        }
     }
 
     /// Take `tab`'s page off its (hidden) pane so the backstage can hold
     /// it. `false` if there is no such pane; a shown page stays where it
     /// is.
     pub fn lend(&mut self, ui: &mut Ui, tab: &TabId) -> bool {
-        let shown = self.shown.as_ref() == Some(tab);
+        let shown = self.on_stage().contains(tab);
         let Some(p) = self.panes.get_mut(tab) else {
             return false;
         };
@@ -368,7 +607,7 @@ impl Stage {
 
     /// The backstage let `tab`'s page go: back onto its pane.
     pub fn take_back(&mut self, ui: &mut Ui, tab: &TabId) {
-        let shown = self.shown.as_ref() == Some(tab);
+        let shown = self.on_stage().contains(tab);
         let Some(p) = self.panes.get_mut(tab) else {
             return;
         };

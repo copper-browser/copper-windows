@@ -165,6 +165,20 @@ pub fn register(shell: &Shell) {
         )
         .when(|s| s.tabs_position() == TabsPosition::Left),
         Command::new(
+            "sidebar-right",
+            "Sidebar on the Right",
+            glyph::SIDEBAR,
+            |s| {
+                let right = s.settings().sidebar_right();
+                s.set_sidebar_right(!right);
+            },
+        )
+        .when(|s| s.tabs_position() == TabsPosition::Left && !s.settings().sidebar_right()),
+        Command::new("sidebar-left", "Sidebar on the Left", glyph::SIDEBAR, |s| {
+            s.set_sidebar_right(false)
+        })
+        .when(|s| s.tabs_position() == TabsPosition::Left && s.settings().sidebar_right()),
+        Command::new(
             "fullscreen",
             "Enter or Exit Full Screen",
             glyph::FORWARD,
@@ -206,9 +220,12 @@ pub fn register(shell: &Shell) {
         .into_iter()
         .chain(crate::clear::commands())
         .chain(crate::tidy::commands())
+        .chain(crate::split::commands())
     {
         r.add(c);
     }
+    crate::split::hook_dividers(shell);
+    crate::chrome::edge::hook(shell);
     crate::cover::register(shell);
     // Ctrl let go in the chrome (a page's comes as its accelerator key-up,
     // `ctrl_released`): a most-recent Ctrl+Tab walk lands where it stopped.

@@ -368,12 +368,14 @@ impl ShellView<Win> for WinView {
             self.end_immersion(shell);
         }
         let tab = tab.cloned();
+        // The other panes of its split show beside it.
+        let split = shell.split_shown();
         self.chrome.watch("tab switch");
         let backstage = shell.engine().backstage().clone();
         let chrome = self.chrome.clone();
         let panel = self.panels.showing().is_some();
         self.chrome.edit(move |ui, st| {
-            st.stage.show(ui, tab.as_ref(), &backstage);
+            st.stage.show(ui, tab.as_ref(), split, &backstage);
             match &tab {
                 // The first tab puts away the card the empty stage opened.
                 Some(_) if st.card.is_auto() => {
@@ -409,8 +411,22 @@ impl ShellView<Win> for WinView {
     fn set_layout(&self, shell: &Shell, position: TabsPosition) {
         self.layout.set(position);
         let side = position == TabsPosition::Left;
+        let (right, frame, zoom, width) = {
+            let s = shell.settings();
+            (
+                s.sidebar_right(),
+                s.page_frame(),
+                s.interface_size().scale() as f32,
+                s.sidebar_width_or_default() as f32,
+            )
+        };
         self.chrome.edit(move |ui, st| {
             st.side = side;
+            st.right = right;
+            st.frame = frame;
+            st.width = width;
+            // Settings › Interface size: the chrome, never the pages.
+            ui.set_zoom(zoom);
             crate::chrome::events::apply_layout(ui, st);
         });
         self.sync(shell);

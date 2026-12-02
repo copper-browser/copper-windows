@@ -126,3 +126,9 @@ pub const PERSON_ADD: char = '\u{E8FA}';
 pub const CHEVRON_LEFT: char = '\u{E76B}';
 /// OpenInNewWindow: open in a tab.
 pub const WINDOW: char = '\u{E8A7}';
+/// TwoPage: `rectangle.split.2x1`, split view.
+pub const SPLIT: char = '\u{E89A}';
+/// Keyboard: `keyboard`, Settings › Shortcuts.
+pub const KEYBOARD: char = '\u{E765}';
+/// Diagnostic: `gauge.with.dots.needle`, the Task Manager.
+pub const GAUGE: char = '\u{E9D9}';

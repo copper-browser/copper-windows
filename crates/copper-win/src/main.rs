@@ -69,6 +69,8 @@ mod signins;
 #[cfg(windows)]
 mod slot;
 #[cfg(windows)]
+mod split;
+#[cfg(windows)]
 mod sys;
 #[cfg(windows)]
 mod tidy;
