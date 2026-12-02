@@ -176,6 +176,12 @@ impl PageView for WebView2Page {
         agent::print_pdf(&self.inner, path)
     }
 
+    /// CDP `Emulation.setDeviceMetricsOverride` and `setEmulatedMedia`
+    /// (`prefers-color-scheme`), for one picture.
+    fn pose(&self, view: Option<(f64, f64)>, dark: Option<bool>) -> LocalFuture<Result<()>> {
+        agent::pose(&self.inner, view, dark)
+    }
+
     fn set_permission_handler(&self, handler: Option<copper_engine::PermissionHandler>) {
         self.inner.set_permission_handler(handler);
     }
