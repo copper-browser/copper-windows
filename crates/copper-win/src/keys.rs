@@ -66,6 +66,16 @@ const fn ca(key: Key) -> Chord {
         },
     )
 }
+const fn csa(key: Key) -> Chord {
+    Chord::new(
+        key,
+        Mods {
+            ctrl: true,
+            shift: true,
+            alt: true,
+        },
+    )
+}
 const fn a(key: Key) -> Chord {
     Chord::new(
         key,
@@ -134,6 +144,10 @@ pub const BINDINGS: &[(&str, &[Chord])] = &[
     ("select-tab-9", &[c(Key::Digit(9))]),
     // The Mac's ⇧⌘D: Pin or Unpin has no key since split view took it.
     ("split", &[cs(l('D'))]),
+    // The Mac's ⇧⌘C and ⌥⇧⌘C (the page's own Ctrl+Shift+C inspect is
+    // Ctrl+Shift+I's inspector here).
+    ("copy-address", &[cs(l('C'))]),
+    ("copy-markdown", &[csa(l('C'))]),
     ("clear-tabs", &[cs(l('K'))]),
     // The field and the palette.
     ("focus-field", &[c(l('L')), a(l('D')), k(Key::F(6))]),
@@ -250,6 +264,7 @@ pub const MAC_IDS: &[(&str, &str)] = &[
     ("pin-tab", "pinTab"),
     ("duplicate-tab", "duplicateTab"),
     ("copy-address", "copyAddress"),
+    ("copy-markdown", "copyMarkdown"),
     ("clear-tabs", "clearTabs"),
     ("pause-media", "stopSound"),
     ("bookmark-page", "addBookmark"),
@@ -499,6 +514,8 @@ mod tests {
         assert_eq!(t(Key::Letter('T'), true, true, false), Some("reopen-tab"));
         assert_eq!(t(Key::Letter('L'), true, false, false), Some("focus-field"));
         assert_eq!(t(Key::Letter('K'), true, false, false), Some("palette"));
+        assert_eq!(t(Key::Letter('C'), true, true, false), Some("copy-address"));
+        assert_eq!(t(Key::Letter('C'), true, true, true), Some("copy-markdown"));
         assert_eq!(t(Key::Tab, true, false, false), Some("switch-tab"));
         assert_eq!(t(Key::Tab, true, true, false), Some("switch-tab-back"));
         assert_eq!(t(Key::PageDown, true, false, false), Some("next-tab"));
