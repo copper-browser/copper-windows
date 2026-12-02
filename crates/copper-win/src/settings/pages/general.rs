@@ -13,7 +13,7 @@ use crate::chrome::glyph;
 use crate::platform::Shell;
 use crate::settings::Page;
 use crate::settings::form::{Form, Tone};
-use copper_core::address::ENGINES;
+use copper_core::search::{self, ENGINES};
 use copper_core::settings::{Look, keys};
 use copper_shell_core::daily;
 use copper_shell_core::forms::rt;
@@ -166,10 +166,22 @@ impl Page for General {
     }
 
     fn draw(&self, shell: &Shell) -> Form {
-        let (look, engine, daily_url) = {
+        let (look, engine, custom, suggest, daily_url) = {
             let s = shell.settings();
             let daily_url = s.string(keys::DAILY_URL).unwrap_or_default().to_string();
-            (s.look(), s.search_engine().id, daily_url)
+            let custom = s
+                .string(keys::SEARCH_CUSTOM)
+                .unwrap_or_default()
+                .to_string();
+            // "Custom" stays picked while its address isn't usable yet.
+            let picked = s.string(keys::SEARCH_ENGINE) == Some(search::CUSTOM);
+            (
+                s.look(),
+                s.search_engine(),
+                picked.then_some(custom),
+                s.search_suggest(),
+                daily_url,
+            )
         };
         let places = shell.history().len();
         let (asked, reading, history) = STATE.with(|s| {
@@ -261,16 +273,46 @@ impl Page for General {
         .tone(history.map(|(_, t)| t).unwrap_or_default())
         .anchor("general.history");
 
-        let engines: Vec<(&str, &str)> = ENGINES.iter().map(|e| (e.id, e.name)).collect();
-        f.section("Search")
-            .pick(
-                "Search with",
-                Some("What the address field asks when you type words, not an address"),
-                "engine",
-                &engines,
-                engine,
+        // Mac `SearchEngineLine` (Fork/SearchEngines.swift).
+        let mut engines: Vec<(&str, &str)> = ENGINES.iter().map(|e| (e.id, &*e.name)).collect();
+        engines.push((search::CUSTOM, "Custom…"));
+        let sec = f.section("Search");
+        sec.pick(
+            "Search engine",
+            Some("Where words go when they aren't an address. Sums, !bangs and .new shortcuts are worked out on this PC and send nothing before Return."),
+            "engine",
+            &engines,
+            if custom.is_some() { search::CUSTOM } else { engine.id },
+        )
+        .anchor("general.search")
+        .keywords(&["google", "duckduckgo", "bing", "kagi", "bang"]);
+        if let Some(custom) = &custom {
+            let detail = match search::custom(custom) {
+                Some(e) => format!("Searches go to {}", e.name),
+                None => "An address with %s where the words go — until then, Google".into(),
+            };
+            sec.field(
+                "Custom engine",
+                Some(&detail),
+                "engine-custom",
+                custom,
+                "https://example.com/search?q=%s",
             )
-            .anchor("general.search");
+            .mono();
+        }
+        let detail = if engine.suggest.is_none() {
+            format!(
+                "{} gives none, so nothing you type in Ctrl+T leaves before Return",
+                engine.name
+            )
+        } else {
+            format!(
+                "As you type in Ctrl+T, what you've typed goes to {} for suggestions. Off, nothing leaves before Return. The address field (Ctrl+L) never sends any",
+                engine.name
+            )
+        };
+        sec.switch("Search suggestions", Some(&detail), "suggest", suggest)
+            .anchor("general.suggest");
 
         let sec = f.section("Developer");
         not_yet(
@@ -302,6 +344,8 @@ impl Page for General {
             "move-in" => crate::settings::movein::open(shell),
             "history" => bring_in_history(shell),
             "engine" => shell.update_settings(|s| s.set_search_engine(value)),
+            "engine-custom" => shell.update_settings(|s| s.set(keys::SEARCH_CUSTOM, value.trim())),
+            "suggest" => shell.update_settings(|s| s.set(keys::SEARCH_SUGGEST, super::on(value))),
             "daily" => shell.update_settings(|s| s.set(keys::DAILY_URL, value)),
             _ => {}
         }
