@@ -27,7 +27,7 @@ mod controls;
 #[cfg(windows)]
 mod csv;
 #[cfg(windows)]
-mod dialog;
+pub(crate) mod dialog;
 #[cfg(windows)]
 mod draw;
 #[cfg(windows)]

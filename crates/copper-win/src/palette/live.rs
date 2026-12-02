@@ -626,6 +626,7 @@ pub fn perform(shell: &Shell, row: &Row, purpose: Purpose, private: bool, how: H
                 Some(space) => {
                     shell.switch_space(space);
                 }
+                None if crate::folders::run_row(shell, id) => {}
                 None => {
                     crate::commands::run(shell, id);
                 }
@@ -964,6 +965,15 @@ fn commands(shell: &Shell) -> Vec<rank::Cmd> {
             name: c.name,
         })
         .collect();
+    out.extend(
+        crate::folders::palette_rows(shell)
+            .into_iter()
+            .map(|(id, name, g)| rank::Cmd {
+                id,
+                name,
+                glyph: Some(g),
+            }),
+    );
     out.extend(
         crate::actions::space_commands(shell)
             .into_iter()

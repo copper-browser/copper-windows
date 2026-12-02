@@ -4,6 +4,10 @@
 //! holding the letter, selected. `Enter` keeps the first character typed
 //! (empty leaves the letter as it was: a pin with nothing on it could
 //! never be told apart), `Escape` leaves it alone.
+//!
+//! The same pill asks the other one-line questions the Mac asks in a
+//! popover ([`Asking`]): a folder's new name, a GitHub token, a shared
+//! folder's invite.
 
 use crate::chrome::glyph;
 use crate::platform::Shell;
@@ -12,15 +16,29 @@ use copper_win_ui::tokens::{Shadow, motion};
 use copper_win_ui::win::Ui;
 use copper_win_ui::{Abs, Align, Event, Insets, Node, NodeId, Prop, Role, Token, Weight};
 
-/// The pill's nodes, and the pin it is changing.
+/// The pill's nodes, and what it is asking.
 pub struct Bar {
     pill: NodeId,
     title: NodeId,
     field: NodeId,
-    tab: Option<TabId>,
+    asking: Option<Asking>,
+}
+
+/// What the pill asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Asking {
+    /// A pin's letter.
+    Letter(TabId),
+    /// A folder's new name (Rename…).
+    Rename(String),
+    /// Any other line: what the answer is handed to
+    /// ([`crate::folders::answered`]).
+    Other(&'static str),
 }
 
 const FIELD: f32 = 40.0;
+/// A name's field.
+const WIDE: f32 = 220.0;
 
 fn build(ui: &mut Ui, stage: NodeId) -> Bar {
     let pill = ui.tree.add(
@@ -71,7 +89,7 @@ fn build(ui: &mut Ui, stage: NodeId) -> Bar {
         pill,
         title,
         field,
-        tab: None,
+        asking: None,
     }
 }
 
@@ -86,20 +104,45 @@ pub fn open(shell: &Shell, tab: &TabId) {
             shell.tab_view(tab).map(|v| v.label).unwrap_or_default(),
         )
     };
-    let tab = tab.clone();
+    let title = if label.is_empty() {
+        "Letter".to_string()
+    } else {
+        format!("Letter for {label}")
+    };
+    ask(
+        shell,
+        Asking::Letter(tab.clone()),
+        &title,
+        &letter,
+        "Letter",
+    );
+}
+
+/// Open the pill asking `title`, its field holding `text` (selected).
+pub fn ask(shell: &Shell, what: Asking, title: &str, text: &str, hint: &str) {
+    let (title, text, hint) = (title.to_string(), text.to_string(), hint.to_string());
+    let width = if matches!(what, Asking::Letter(_)) {
+        FIELD
+    } else {
+        WIDE
+    };
+    let secure = what == Asking::Other(crate::folders::TOKEN);
     let chrome = shell.view().chrome().clone();
     chrome.edit(move |ui, st| {
         let stage = st.stage.stage;
         let bar = st.letter.get_or_insert_with(|| build(ui, stage));
-        let was_open = bar.tab.is_some();
-        bar.tab = Some(tab);
-        let title = if label.is_empty() {
-            "Letter".to_string()
-        } else {
-            format!("Letter for {label}")
-        };
+        let was_open = bar.asking.is_some();
+        bar.asking = Some(what);
         ui.tree.set_text(bar.title, &title);
-        ui.set_field_text(bar.field, &letter, true);
+        ui.tree.edit(bar.field, |n| {
+            n.style.width = copper_win_ui::Dim::Px(width);
+            n.a11y.name = hint.clone();
+            if let Some(f) = n.field_mut() {
+                f.placeholder = hint;
+                f.secure = secure;
+            }
+        });
+        ui.set_field_text(bar.field, &text, true);
         if !was_open {
             ui.tree.set_hidden(bar.pill, false);
             ui.tree.set_prop(bar.pill, Prop::Y, -8.0);
@@ -116,10 +159,10 @@ pub fn close(shell: &Shell) -> bool {
     let chrome = shell.view().chrome().clone();
     let was = chrome
         .read(|ui, st| {
-            let Some(bar) = st.letter.as_mut().filter(|b| b.tab.is_some()) else {
+            let Some(bar) = st.letter.as_mut().filter(|b| b.asking.is_some()) else {
                 return false;
             };
-            bar.tab = None;
+            bar.asking = None;
             ui.tree.set_hidden(bar.pill, true);
             true
         })
@@ -136,7 +179,7 @@ pub fn field_event(shell: &Shell, id: NodeId, e: &Event) -> bool {
     let Some(Some((tab, typed))) = chrome.read(|ui, st| {
         let bar = st.letter.as_ref().filter(|b| b.field == id)?;
         Some((
-            bar.tab.clone(),
+            bar.asking.clone(),
             ui.field_text(bar.field).unwrap_or("").to_string(),
         ))
     }) else {
@@ -144,10 +187,19 @@ pub fn field_event(shell: &Shell, id: NodeId, e: &Event) -> bool {
     };
     match e {
         Event::FieldSubmit(_) => {
-            if let (Some(tab), Some(first)) = (tab, first_letter(&typed)) {
-                shell.with_browser(|b| b.set_pin_letter(&tab, &first));
-            }
             close(shell);
+            match tab {
+                Some(Asking::Letter(tab)) => {
+                    if let Some(first) = first_letter(&typed) {
+                        shell.with_browser(|b| b.set_pin_letter(&tab, &first));
+                    }
+                }
+                Some(Asking::Rename(id)) => {
+                    copper_shell_core::agents::groups::rename(shell, &id, &typed);
+                }
+                Some(Asking::Other(what)) => crate::folders::answered(shell, what, &typed),
+                None => {}
+            }
         }
         Event::FieldCancel(_) => {
             close(shell);
