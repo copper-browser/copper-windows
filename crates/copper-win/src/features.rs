@@ -41,6 +41,7 @@ pub fn register(shell: &Shell) {
     crate::perf::step("f:palette");
     crate::little::register(shell);
     crate::air_traffic::register(shell);
+    crate::session_restore::register(shell);
     page_commands(shell);
     shell.on_page_created(page_created);
     let pages: Vec<(TabId, WebView2Page)> = shell

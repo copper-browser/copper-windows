@@ -129,6 +129,8 @@ pub fn run(args: Vec<String>) -> i32 {
     // The shell (and every page) lives as long as the loop runs; `quit`
     // already wrote everything down.
     drop(shell);
+    // Ctrl+K › Restore previous session: the files swapped, Copper again.
+    crate::session_restore::finish(guard);
     end(code)
 }
 

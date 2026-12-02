@@ -67,6 +67,8 @@ mod platform;
 #[cfg(windows)]
 mod reader;
 mod self_update;
+#[cfg(windows)]
+mod session_restore;
 mod settings;
 #[cfg(windows)]
 mod signins;

@@ -180,6 +180,12 @@ impl AddonView {
         self.page.load(&self.root());
     }
 
+    /// Settings' Reload for a developer folder: its files read afresh.
+    pub fn reload(&self) {
+        super::scheme::forget();
+        self.load();
+    }
+
     fn install_scripts(&self) {
         self.page.add_message_handler(HANDLER, &World::Page);
         let mut shim = UserScript::new(glue::bridge_js());
