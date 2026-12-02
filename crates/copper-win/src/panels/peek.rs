@@ -160,13 +160,19 @@ fn listen(shell: &Shell, page: &WebView2Page) {
                 PageEvent::Title(t) => {
                     let t = t.filter(|t| !t.is_empty()).unwrap_or_else(|| "Peek".into());
                     if let Some(n) = nodes.0 {
-                        shell.view().chrome().edit(move |ui, _| ui.tree.set_text(n, &t));
+                        shell
+                            .view()
+                            .chrome()
+                            .edit(move |ui, _| ui.tree.set_text(n, &t));
                     }
                 }
                 PageEvent::Url(Some(url)) => {
                     let host = copper_core::address::pretty_str(&url);
                     if let Some(n) = nodes.1 {
-                        shell.view().chrome().edit(move |ui, _| ui.tree.set_text(n, &host));
+                        shell
+                            .view()
+                            .chrome()
+                            .edit(move |ui, _| ui.tree.set_text(n, &host));
                     }
                 }
                 PageEvent::NewWindow(req) => {
@@ -233,7 +239,10 @@ fn keep(shell: &Shell) {
     };
     page.on_accelerator_key(|_| false);
     if let Some(slot) = slot {
-        shell.view().chrome().edit(move |ui, _| ui.remove_slot(slot));
+        shell
+            .view()
+            .chrome()
+            .edit(move |ui, _| ui.remove_slot(slot));
     }
     shell.view().panels().hide(shell);
     if let Some(from) = from.filter(|f| shell.browser().tab(f).is_some()) {
@@ -287,10 +296,7 @@ impl Panel for Peek {
         let tall = (h - 2.0 * (h * 0.06).max(36.0) - 120.0).max(200.0);
         let slot = ui.tree.add(
             plate.body,
-            Node::slot()
-                .fill_width()
-                .height(tall)
-                .name("Peeked page"),
+            Node::slot().fill_width().height(tall).name("Peeked page"),
         );
         ui.set_slot(slot, Box::new(PageHost::new(o.page.clone())));
         o.slot = Some(slot);
@@ -318,7 +324,10 @@ impl Panel for Peek {
         // Not kept: the page goes with the card.
         let slot = self.open.borrow_mut().as_mut().and_then(|o| o.slot.take());
         if let Some(slot) = slot {
-            shell.view().chrome().edit(move |ui, _| ui.remove_slot(slot));
+            shell
+                .view()
+                .chrome()
+                .edit(move |ui, _| ui.remove_slot(slot));
         }
     }
 

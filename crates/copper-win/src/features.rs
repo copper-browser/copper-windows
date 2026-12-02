@@ -117,7 +117,9 @@ pub fn page_created(shell: &Shell, id: &TabId, page: &WebView2Page) {
                 PageEvent::ScriptMessage { name, body } if name == curtain::HANDLER => {
                     curtain::message(&shell, &tab, &body);
                 }
-                PageEvent::ScriptMessage { name, body } if name == copper_shell_core::peek::HANDLER => {
+                PageEvent::ScriptMessage { name, body }
+                    if name == copper_shell_core::peek::HANDLER =>
+                {
                     crate::panels::peek::message(&shell, &tab, &body);
                 }
                 PageEvent::Load(LoadState::Started { .. }) => crate::reader::forget(&tab),

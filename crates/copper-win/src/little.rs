@@ -151,14 +151,21 @@ pub fn open(shell: &Shell, url: Option<&str>, space: Option<&str>) {
 /// The bar (back, the address, Open in Copper) over the page's slot.
 fn build(ui: &mut Ui, page: WebView2Page) -> Nodes {
     let root = ui.content();
-    let column = ui.tree.add(root, Node::column().grow(1.0).fill(Token::Ground));
+    let column = ui
+        .tree
+        .add(root, Node::column().grow(1.0).fill(Token::Ground));
     // The caption's own height, so the bar lines up with its buttons; the
     // empty part of it drags the window.
     let bar = ui.tree.add(
         column,
         Node::row()
             .height(metrics::BARE)
-            .padding(Insets::new(8.0, 0.0, copper_win_ui::chrome::Caption::width() + 8.0, 0.0))
+            .padding(Insets::new(
+                8.0,
+                0.0,
+                copper_win_ui::chrome::Caption::width() + 8.0,
+                0.0,
+            ))
             .gap(8.0)
             .align(Align::Center)
             .edge(Edge::Bottom, Token::Hairline)
@@ -211,9 +218,7 @@ fn build(ui: &mut Ui, page: WebView2Page) -> Nodes {
             .ink(Token::Ground)
             .role(Role::None),
     );
-    let slot = ui
-        .tree
-        .add(column, Node::slot().grow(1.0).name("Page"));
+    let slot = ui.tree.add(column, Node::slot().grow(1.0).name("Page"));
     ui.set_slot(slot, Box::new(PageHost::new(page)));
     Nodes {
         back,
@@ -261,7 +266,9 @@ impl Little {
             Event::Focus(Some(id)) if id == n.field => {
                 // Typing: the whole address, selected.
                 let url = self.page.url().unwrap_or_default();
-                let _ = self.window.with(move |ui| ui.set_field_text(id, &url, true));
+                let _ = self
+                    .window
+                    .with(move |ui| ui.set_field_text(id, &url, true));
             }
             Event::Key { key, mods, .. } => {
                 self.key(Chord::new(key, mods));
@@ -380,14 +387,27 @@ impl Little {
     /// Whether a key pressed in the page is Little Copper's (the same
     /// keys as [`Little::key`]), without running it.
     fn takes(&self, chord: Chord) -> bool {
-        let ctrl = |k: Key| chord.key == k && chord.mods == Mods { ctrl: true, shift: false, alt: false };
+        let ctrl = |k: Key| {
+            chord.key == k
+                && chord.mods
+                    == Mods {
+                        ctrl: true,
+                        shift: false,
+                        alt: false,
+                    }
+        };
         ctrl(Key::Enter)
             || ctrl(Key::Letter('O'))
             || ctrl(Key::Letter('W'))
             || ctrl(Key::F(4))
             || ctrl(Key::Letter('L'))
             || (chord.key == Key::Letter('C')
-                && chord.mods == Mods { ctrl: true, shift: true, alt: false })
+                && chord.mods
+                    == Mods {
+                        ctrl: true,
+                        shift: true,
+                        alt: false,
+                    })
             || matches!(keys::command(chord), Some("reload" | "back" | "forward"))
     }
 
@@ -409,7 +429,9 @@ impl Little {
             .window
             .with(move |ui| ui.field_text(field).unwrap_or_default().trim().to_string())
             .unwrap_or_default();
-        let Some(shell) = self.shell.upgrade() else { return };
+        let Some(shell) = self.shell.upgrade() else {
+            return;
+        };
         if let Some(url) = shell.destination(&typed) {
             self.page.load(&url);
             self.show_address(&url);
@@ -420,8 +442,14 @@ impl Little {
     /// "Open in Copper": the page, as it is, into the browser window as its
     /// tab in front — in the space it was opened for.
     fn to_copper(self: &Rc<Self>) {
-        let Some(shell) = self.shell.upgrade() else { return };
-        if self.page.url().is_none_or(|u| u.is_empty() || u == "about:blank") {
+        let Some(shell) = self.shell.upgrade() else {
+            return;
+        };
+        if self
+            .page
+            .url()
+            .is_none_or(|u| u.is_empty() || u == "about:blank")
+        {
             return;
         }
         self.moved.set(true);

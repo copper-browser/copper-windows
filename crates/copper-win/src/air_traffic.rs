@@ -253,7 +253,10 @@ pub fn section(shell: &Shell, f: &mut Form) {
     target_lines(sec, "else", &book.otherwise, &space_options);
     let (text, app) = TRIAL.with(|t| t.borrow().clone());
     let result = air_traffic::trial(&book, &text, app.as_deref(), |s| {
-        spaces.iter().find(|(id, _)| id == s).map(|(_, t)| t.clone())
+        spaces
+            .iter()
+            .find(|(id, _)| id == s)
+            .map(|(_, t)| t.clone())
     });
     let sec = f.more();
     sec.field("Try a link", Some(&result), "atc-try", &text, "https://…")
@@ -297,7 +300,10 @@ fn target_lines(
     to: &air_traffic::Target,
     spaces: &[(String, String)],
 ) {
-    let spaces: Vec<(&str, &str)> = spaces.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    let spaces: Vec<(&str, &str)> = spaces
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
     sec.pick(
         "Space",
         None,
@@ -401,15 +407,12 @@ pub fn act(shell: &Shell, action: &str, value: &str) -> bool {
 
 /// The palette's way to the rules (Mac `air-traffic`).
 pub fn register(shell: &Shell) {
-    shell
-        .view()
-        .commands()
-        .add(crate::commands::Command::new(
-            "air-traffic",
-            "Air Traffic Control: where links open",
-            crate::chrome::glyph::WINDOW,
-            |s| crate::settings::open_at(s, "general", "general.atc"),
-        ));
+    shell.view().commands().add(crate::commands::Command::new(
+        "air-traffic",
+        "Air Traffic Control: where links open",
+        crate::chrome::glyph::WINDOW,
+        |s| crate::settings::open_at(s, "general", "general.atc"),
+    ));
 }
 
 #[cfg(test)]

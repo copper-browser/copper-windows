@@ -284,7 +284,9 @@ impl Page for General {
     }
 
     fn act(&self, shell: &Shell, action: &str, value: &str) {
-        if super::downloads::act(shell, action, value) || crate::air_traffic::act(shell, action, value) {
+        if super::downloads::act(shell, action, value)
+            || crate::air_traffic::act(shell, action, value)
+        {
             return;
         }
         match action {
