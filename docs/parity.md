@@ -128,8 +128,8 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Cloud | `copper://cloud/join` deep link starts SSO; typed join link offers "Join Copper Cloud — HOST" | yes | yes | shell-core `cloud/join` | |
 | Cloud | Pair another device (code, copy, countdown, revoke); pair from a `cp_` code | yes | yes | copper-cloud | |
 | Cloud | Sync switches: spaces, settings, bookmarks, tabs, history; Personal canvas | yes | yes | copper-cloud `sync` | |
-| Cloud | Spaces + kept tabs + folders sync; one pin per site; pins re-key; unfiled duplicate Saved tabs folded (Mac #237) | yes | yes | copper-cloud `merge`/`intent`, shell-core `adapter` | |
-| Cloud | Intents (overwrite only what changed here), pull-first | yes | yes | copper-cloud `intent` | |
+| Cloud | Spaces + kept tabs + folders sync; every pin syncs, two on one site too (`extra`); pins re-key; unfiled duplicate Saved tabs folded (Mac #237, #285) | yes | yes | copper-cloud `merge`/`intent`, shell-core `adapter` | |
+| Cloud | Intents (overwrite only what changed here), pull-first; a reconnect pushes edits made offline (Mac #275) | yes | yes | copper-cloud `intent` | |
 | Cloud | Brake (>10 unfiled/removed asks) as a column card | part | part | copper-cloud `held` | modal question, not a card |
 | Cloud | Settings sync (9-key allowlist), bookmarks merge | yes | yes | core `CLOUD_SETTINGS_KEYS` | |
 | Cloud | "On your other devices" card | yes | yes | copper-cloud | |
