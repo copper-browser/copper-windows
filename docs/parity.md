@@ -174,6 +174,7 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Passwords | Passwords list: search, add, show, copy, remove; re-auth before show / export | part | part | shell-core `vault` | no Windows Hello / polkit gate |
 | Passwords | CSV import / export | yes | yes | copper-import `passwords_csv`, shell-core `forms::csv` | L unwired |
 | Passwords | Copper's own passkeys (page authenticator, picker, Settings list) | no | part | pagejs (to add) | W Windows Hello only; L removes WebAuthn |
+| Passwords | Bitwarden passkeys switch (Settings › Passwords › Bitwarden, off by default): sign in with the vault's passkeys, save new ones there | yes | yes | creds `passkey` + `bitwarden::passkeys`, pagejs `forms/passkeys.js`, shell-core `forms::passkeys` | Mac: Bitwarden's own extension. L/W: Copper's page authenticator signs with the vault's keys (ES256) after a check naming site and account (L a sheet; W Windows Hello, else Copper's question; several: a chooser); counters written back. L Copper is the only authenticator (WebKitGTK has none), create refused while Bitwarden is locked; W what the vault doesn't answer falls through to WebView2's own WebAuthn. Agents refused on both (a tab not in front) |
 | Agents | Loopback MCP server, bearer, Origin check, `--mcp-stdio` bridge | yes | yes | copper-mcp | |
 | Agents | Settings › Agents: switch, status, port, token, Copy config / stdio config | yes | yes | shell-core `agents` | W port not typed |
 | Agents | Copy prompt / Copy /jev / install command; `copper setup` for phi, Claude Code | no | no | shell-core, copper-mcp `cli` | |
@@ -252,7 +253,7 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Settings | Spaces page: pick, name, look, profile, icon, colours, adjust, delete | part | part | shell-core | no look / adjust on either |
 | Settings | Extensions: Chrome extensions manager (CWS link/ID CRX3 install, Load unpacked, enable/disable, Remove, options) | mac | yes | shell-core `extensions` | L WebKitGTK has no WebExtensions; W WebView2 `ICoreWebView2Profile7` |
 | Settings | Agents: ⌘E context + tool rounds; agent apps; other MCP servers; terminal setup | part | part | copper-mcp | W has context + rounds |
-| Settings | Passwords: fill codes, fill addresses/cards, offer passkeys, CSV | part | part | shell-core | passkeys only |
+| Settings | Passwords: fill codes, fill addresses/cards, offer passkeys, Bitwarden passkeys, CSV | part | part | shell-core | Copper's own passkeys only |
 | Settings | Privacy: block lists (Ads/Trackers/Cookies/Regional/Custom), block on this site, Usage ping, forget camera/mic, clear history / cookies / cache (Mac #211, #222) | yes | yes | shield, core | |
 | Settings | About: identity, Send Feedback, Diagnostics, shortcuts, Updates | part | part | platform | L check + link only |
 | Move in | One sheet: choose → working → summary; keeps running when closed | yes | part | copper-import | |

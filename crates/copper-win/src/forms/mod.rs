@@ -12,10 +12,14 @@
 //! Manager is always there, nothing to unlock). What both say, and where
 //! the list goes, is in `settings::fill`, where host tests check it.
 //!
+//! Bitwarden passkeys: the check before a vault passkey is used or saved
+//! ([`passkey`]: a chooser, then Windows Hello).
+//!
 //! Also here: the chosen 1Password vault put back at launch. Bitwarden's
 //! auto-lock is the lane's (`forms::autolock`, `forms::keys::BW_AUTOLOCK`).
 
 mod offer;
+mod passkey;
 mod picker;
 
 use crate::platform::{Shell, Win};
@@ -98,4 +102,27 @@ impl FormsUi for WinForms {
         let zoom = copper_engine::PageView::zoom(&slot.page);
         picker::show(shell, tab, rect, zoom, rows)
     }
+
+    // WebView2 has its own WebAuthn and Windows Hello: what Copper doesn't
+    // answer from the vault goes there.
+    const PASSKEY_FALLBACK: bool = true;
+
+    fn ask_passkey(
+        shell: &Shell,
+        _tab: &TabId,
+        ask: forms::PasskeyAsk,
+        answer: Box<dyn FnOnce(forms::PasskeyAnswer)>,
+    ) {
+        passkey::ask(shell, ask, answer)
+    }
+}
+
+/// A click on a passkey chooser's button (the card's question).
+pub fn passkey_answered(shell: &Shell, id: NodeId) -> bool {
+    passkey::answered(shell, id)
+}
+
+/// The card's question went elsewhere: the passkey chooser is no more.
+pub fn passkey_forget() {
+    passkey::forget();
 }
