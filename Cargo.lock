@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "copper-engine-webview2"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "base64 0.22.1",
  "copper-engine",
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "copper-setup"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "windows",
@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "copper-win"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "copper-cloud",
  "copper-core",
@@ -585,14 +585,14 @@ dependencies = [
 
 [[package]]
 name = "copper-win-rt"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "copper-win-ui"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "copper-win-rt",
  "unicode-segmentation",
