@@ -14,7 +14,7 @@ exclude = ["shared"]
 [workspace.package]
 version = "0.5.1"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 repository = "https://github.com/copper-browser/copper-windows"
 publish = false
 

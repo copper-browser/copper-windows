@@ -7,7 +7,7 @@
 # the host `dagger` CLI (`deps` + `stage` below run inside it) and exports dist/: the same
 # assets as the GitHub workflow, unsigned (no Azure Trusted Signing on this lane):
 #   CopperSetup-{x64,arm64}.exe (copper.exe renamed), copper-windows-{x64,arm64}.zip
-#   (copper.exe + LICENSE + README.md), copper-version.json, SHA256SUMS.
+#   (copper.exe + LICENSE + LICENSE-MIT + NOTICE + README.md), copper-version.json, SHA256SUMS.
 # publish creates the GitHub release, or repairs an existing one, with a pinned gh.
 set -euo pipefail
 
@@ -102,7 +102,7 @@ stage() {
     test -s "$exe" || { echo "release.sh: missing built executable $exe" >&2; exit 1; }
     # The filename alone activates the installer path in this same binary.
     cp "$exe" "dist/CopperSetup-$arch.exe"
-    zip -q -j -X "dist/copper-windows-$arch.zip" "$exe" LICENSE README.md
+    zip -q -j -X "dist/copper-windows-$arch.zip" "$exe" LICENSE LICENSE-MIT NOTICE README.md
   done
   python3 packaging/version-manifest.py --dist dist --version "$version" --tag "$tag" \
     --commit "$COMMIT" --repo "$REPO" --published-at "$PUBLISHED_AT" >dist/copper-version.json
@@ -142,7 +142,7 @@ publish() {
     echo "Copper $version for Windows — built from $REPO@${commit:0:12}."
     echo
     echo 'Download CopperSetup-x64.exe (Windows x64) or CopperSetup-arm64.exe (Windows ARM64) to install Copper per-user.'
-    echo 'The copper-windows-*.zip files contain the same browser/CLI executable as copper.exe, plus the license and README.'
+    echo 'The copper-windows-*.zip files contain the same browser/CLI executable as copper.exe, plus LICENSE, LICENSE-MIT, NOTICE and README.md.'
     echo 'No separate installer code or VC++ redistributable is required. WebView2 Evergreen is required at runtime.'
     echo 'Verify downloads against SHA256SUMS; copper-version.json gives individual asset URLs and hashes.'
   } >"$notes"
