@@ -137,6 +137,10 @@ pub fn act(shell: &Shell, action: &str, value: &str) -> bool {
             let minutes: u32 = value.parse().unwrap_or(0);
             shell.update_settings(|s| s.set(AUTOLOCK, minutes));
         }
+        "passkeys" => {
+            let on = crate::settings::pages::on(value);
+            shell.update_settings(|s| s.set(PASSKEYS, on));
+        }
         _ => {
             if let Some(m) = what.strip_prefix("method:") {
                 let m = m.parse().unwrap_or(0);

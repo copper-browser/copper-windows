@@ -1,0 +1,35 @@
+# Changelog
+
+Copper for Windows. Versions follow the installers on the GitHub releases;
+dates are release dates. The shared crates come from copper-linux
+(`shared/copper-linux`); its CHANGELOG has their side of each change.
+
+## 0.5.2 — 2026-12-16
+
+Bitwarden passkeys (copper-linux 0.8.2).
+
+### Added
+
+- **Bitwarden passkeys** (Settings › Passwords › Bitwarden, off by default;
+  `bitwarden.passkeys`). With the switch on, Copper answers a site's passkey
+  request with the passkeys in the unlocked Bitwarden vault: the vault's
+  passkeys for exactly that site (the site's own list, or the discoverable
+  ones), a chooser when there are several, then **Windows Hello** with the
+  site and the account named ("Sign in to example.com with your Bitwarden
+  passkey (ann)"); without Windows Hello, Copper's own question. The
+  assertion is signed by Copper (ES256) with the key read from `bw` at that
+  moment and overwritten right after; a non-zero counter is advanced and
+  written back. A passkey a site creates is saved to Bitwarden in its own
+  shape when Bitwarden is unlocked. Everything else — no vault passkey for
+  the site, Bitwarden locked, a sign-in box's passkey autofill, *Use Another
+  Passkey* in the chooser — goes to WebView2's own WebAuthn (Windows Hello
+  passkeys, security keys, phones), as with the switch off. A request Copper
+  refuses reaches the site as a bare `NotAllowedError`. Agents don't use
+  passkeys yet: a request from a tab that isn't in front is refused.
+  Settings search finds it under passkeys, WebAuthn and FIDO2. How it works:
+  copper-linux `docs/passkeys.md`.
+
+### Changed
+
+- Shared crates at copper-linux 0.8.2 (from 0.8.1), which also brings its
+  Agent Telemetry changes (copper-linux #67–#70).

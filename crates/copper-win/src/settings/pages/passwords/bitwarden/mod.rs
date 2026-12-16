@@ -3,7 +3,7 @@
 //! (with the winget line to install it), signed out (server, email, master
 //! password), the two-step code asked for one step at a time, locked, and
 //! open (sync, lock, the account, the vault's counts, staying unlocked,
-//! auto-lock). Everything runs through Bitwarden's own `bw` CLI on the
+//! auto-lock), and Bitwarden passkeys (off by default). Everything runs through Bitwarden's own `bw` CLI on the
 //! forms lane ([`copper_creds::bitwarden`]).
 //!
 //! The master password and a code live in this card's memory only until
@@ -24,6 +24,8 @@ pub const INSTALL: &str = "winget install Bitwarden.CLI";
 /// Bitwarden's own server, which `bw` uses when none is configured.
 const DEFAULT_SERVER: &str = "https://vault.bitwarden.com";
 use copper_shell_core::forms::keys::BW_AUTOLOCK as AUTOLOCK;
+/// Bitwarden passkeys, off by default (`copper_shell_core::forms::passkeys`).
+use copper_shell_core::forms::keys::BW_PASSKEYS as PASSKEYS;
 
 mod acts;
 
@@ -370,6 +372,17 @@ pub fn draw(shell: &Shell, sec: &mut Section, snap: &Snapshot) {
             )
             .anchor("bitwarden.autolock");
         }
+    }
+    if snap.bw_state.is_some() {
+        let on = shell.settings().bool_or(PASSKEYS, false);
+        sec.switch(
+            "Bitwarden passkeys",
+            Some("Sign in with passkeys saved in Bitwarden, and save new ones there — Windows Hello asks before each one; every other passkey stays with Windows. Pages pick it up when they next load"),
+            "bw.passkeys",
+            on,
+        )
+        .anchor("bitwarden.passkeys")
+        .keywords(&["passkeys", "bitwarden passkeys", "webauthn", "fido2", "fido"]);
     }
     if let Some(e) = error {
         let first = e.lines().next().unwrap_or("").to_string();

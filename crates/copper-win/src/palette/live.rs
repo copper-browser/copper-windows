@@ -647,10 +647,16 @@ pub fn key(shell: &Shell, key: Key, mods: Mods) -> bool {
     true
 }
 
-/// A click the rest of the chrome did not claim: the delete question's
-/// buttons.
+/// A click the rest of the chrome did not claim: the card question's
+/// buttons (a space's delete question, or a passkey chooser).
 pub fn click(shell: &Shell, id: copper_win_ui::NodeId) -> bool {
-    super::spaces::answered(shell, id)
+    super::spaces::answered(shell, id) || crate::forms::passkey_answered(shell, id)
+}
+
+/// The card's question goes to a passkey chooser: a delete question that
+/// was up is no more.
+pub fn forget_question() {
+    super::spaces::forget_question();
 }
 
 /// Shift held right now.

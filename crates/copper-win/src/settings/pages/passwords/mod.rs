@@ -6,8 +6,8 @@
 //! On Windows the passwords Copper keeps are in Credential Manager, under
 //! the Windows account — there is no separate keyring to set up or unlock,
 //! so the page never asks for one; a store that fails says so in red.
-//! What isn't on Windows yet (identity and card filling, Copper's own
-//! passkeys) is said faded, with nothing to switch.
+//! What isn't on Windows yet (Copper's own passkeys: the vault's are
+//! Bitwarden's switch) is said faded, with nothing to switch.
 //!
 //! Each card is its own module: [`target`], [`bitwarden`], [`onepassword`],
 //! [`agents`]; what has to be asked for comes from [`live`].
@@ -163,7 +163,7 @@ impl Passwords {
         not_yet(
             sec,
             "Offer passkeys",
-            "Not yet on Windows — Copper keeps no passkeys of its own here; a site's passkey prompt comes from Windows",
+            "Copper keeps no passkeys of its own on Windows — a site's passkey prompt comes from Windows, or from your vault with Bitwarden passkeys on (below)",
         )
         .anchor("passwords.passkeys");
         never(shell, sec);

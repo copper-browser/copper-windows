@@ -608,14 +608,25 @@ pub fn ask_delete(shell: &Shell, id: &str) {
         )
     };
     ASKING.with(|a| *a.borrow_mut() = Some((id.to_string(), answers)));
+    // The card holds one question: a passkey chooser that was up is gone.
+    crate::forms::passkey_forget();
     let title = format!("Delete \u{201C}{title}\u{201D}?");
     let chrome = shell.view().chrome().clone();
     chrome.edit(move |ui, st| st.card.ask(ui, &title, &detail, &buttons));
     shell.view().overlay_changed();
 }
 
+/// The card's question went to someone else (a passkey chooser): this
+/// delete question is no more.
+pub fn forget_question() {
+    ASKING.with(|a| a.borrow_mut().take());
+}
+
 /// A click on one of the delete question's buttons. `false`: not one.
 pub fn answered(shell: &Shell, id: NodeId) -> bool {
+    if ASKING.with(|a| a.borrow().is_none()) {
+        return false;
+    }
     let chrome = shell.view().chrome().clone();
     let Some(Some(i)) = chrome.read(|ui, st| st.card.answer(ui, id)) else {
         return false;
