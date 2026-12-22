@@ -4,7 +4,7 @@ Copper for Windows. Versions follow the installers on the GitHub releases;
 dates are release dates. The shared crates come from copper-linux
 (`shared/copper-linux`); its CHANGELOG has their side of each change.
 
-## Unreleased
+## 0.5.3 — 2026-12-21
 
 ### Added
 
