@@ -143,7 +143,10 @@ mod tests {
             }
             // The row below lies on the drawer's edge, a gap under it.
             let below = t.window_rect(k[5]).y;
-            assert!((below - (3.0 * step + out)).abs() < 0.01, "{below} at {out}");
+            assert!(
+                (below - (3.0 * step + out)).abs() < 0.01,
+                "{below} at {out}"
+            );
             if !t.step(1.0 / 120.0) {
                 break;
             }

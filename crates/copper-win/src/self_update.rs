@@ -418,9 +418,9 @@ mod imp {
             || with(|s| s.busy || s.applying)
             || ready().is_some_and(|r| !updates::is_newer(&version, &r))
             || with(|s| {
-                s.refused
-                    .as_ref()
-                    .is_some_and(|(v, at)| *v == version && at.elapsed() < Duration::from_secs(3600))
+                s.refused.as_ref().is_some_and(|(v, at)| {
+                    *v == version && at.elapsed() < Duration::from_secs(3600)
+                })
             })
         {
             return;
