@@ -1357,7 +1357,10 @@ impl Column {
             Some(y) if self.pill_placed => {
                 if how == motion::FOLD {
                     // From a standstill, as the drawers start.
-                    let now = ui.tree.get(self.pill).map_or(y, |n| n.transform.translate.y);
+                    let now = ui
+                        .tree
+                        .get(self.pill)
+                        .map_or(y, |n| n.transform.translate.y);
                     ui.tree.set_prop(self.pill, Prop::Y, now);
                 }
                 ui.tree.animate(self.pill, Prop::Y, y, how);
@@ -1714,7 +1717,14 @@ impl Column {
             if shut.is_some_and(|d| line.depth > d) {
                 continue;
             }
-            shut = matches!(line.kind, Kind::Folder { collapsed: true, .. }).then_some(line.depth);
+            shut = matches!(
+                line.kind,
+                Kind::Folder {
+                    collapsed: true,
+                    ..
+                }
+            )
+            .then_some(line.depth);
             let r = ui.tree.window_rect(*node);
             let line = Line {
                 top: r.y,
