@@ -98,7 +98,10 @@ pub fn register(shell: &Shell) {
         "check-updates",
         "Check for Updates",
         glyph::UPDATE,
-        |s| updates::check::<Win>(s, true),
+        |s| {
+            self_update::retry();
+            updates::check::<Win>(s, true);
+        },
     ));
     shell.view().commands().add(
         Command::new(

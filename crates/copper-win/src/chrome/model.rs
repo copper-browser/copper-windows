@@ -60,13 +60,13 @@ pub struct Model {
     pub player: Option<Player>,
     /// What's New's words while its card is up (`crate::whatsnew`).
     pub news: Option<String>,
-    /// How many Recently Cleaned entries this space has (`crate::folders`).
-    pub cleaned: usize,
     /// This space's live folders, and whether they are filling.
     pub live: Vec<copper_shell_core::live_folders::LiveFolder>,
     pub live_refreshing: bool,
     /// Shared folders, by uppercase folder id: syncing badly, and how.
     pub shared: std::collections::HashMap<String, (bool, String)>,
+    /// A newer Copper, downloaded and verified: its version.
+    pub update: Option<String>,
 }
 
 /// A tab you left that plays: what plays in it, and its icon.
@@ -143,10 +143,10 @@ impl Model {
                     &v,
                 )
             }),
-            cleaned: shell.cleaned_here().len(),
             live: shell.live_folders_in(&current),
             live_refreshing: shell.live_refreshing(),
             shared: shared_of(shell),
+            update: crate::self_update::ready(),
         }
     }
 }

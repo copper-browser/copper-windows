@@ -37,6 +37,7 @@ use super::gfx::Gfx;
 use super::shape::{Shapes, rect_f};
 use super::text::Fonts;
 use crate::geom::{Color, Point, Rect};
+use crate::ink::Ground;
 use crate::node::{Content, Edge, Node};
 use crate::theme::{Swatch, Theme, Token};
 use crate::tokens::{Shadow, focus, scroll};
@@ -49,7 +50,11 @@ struct Image {
     pixels: Vec<u8>,
     w: u32,
     h: u32,
-    bitmap: Option<(u32, ID2D1Bitmap1)>,
+    /// A site's mark, and the ground it is on: redrawn when it would vanish
+    /// there (`crate::ink`).
+    mark: Option<Ground>,
+    /// Uploaded for this device generation and look (dark).
+    bitmap: Option<(u32, bool, ID2D1Bitmap1)>,
 }
 
 /// Everything a layer is painted with besides the tree.
@@ -141,13 +146,14 @@ impl Painter {
     }
 
     /// Register picture `id`: premultiplied BGRA rows of `w` pixels.
-    pub fn set_image(&mut self, id: u32, pixels: Vec<u8>, w: u32, h: u32) {
+    pub fn set_image(&mut self, id: u32, pixels: Vec<u8>, w: u32, h: u32, mark: Option<Ground>) {
         self.images.insert(
             id,
             Image {
                 pixels,
                 w,
                 h,
+                mark,
                 bitmap: None,
             },
         );
@@ -172,8 +178,13 @@ impl Painter {
 
     fn bitmap(&mut self, f: &Frame, id: u32) -> Option<ID2D1Bitmap1> {
         let img = self.images.get_mut(&id)?;
-        if let Some((g, b)) = &img.bitmap
+        let dark = match img.mark {
+            Some(Ground::Column) => f.theme.column.dark,
+            _ => f.theme.dark,
+        };
+        if let Some((g, d, b)) = &img.bitmap
             && *g == f.gfx.generation
+            && (*d == dark || img.mark.is_none())
         {
             return Some(b.clone());
         }
@@ -188,6 +199,10 @@ impl Painter {
             bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
             colorContext: ManuallyDrop::new(None),
         };
+        let inked = img
+            .mark
+            .and_then(|_| crate::ink::legible(&img.pixels, dark));
+        let pixels = inked.as_ref().unwrap_or(&img.pixels);
         // SAFETY: the pixel buffer holds h rows of w*4 bytes.
         let b = unsafe {
             f.dc.CreateBitmap(
@@ -195,13 +210,13 @@ impl Painter {
                     width: img.w,
                     height: img.h,
                 },
-                Some(img.pixels.as_ptr().cast()),
+                Some(pixels.as_ptr().cast()),
                 img.w * 4,
                 &props,
             )
             .ok()?
         };
-        img.bitmap = Some((f.gfx.generation, b.clone()));
+        img.bitmap = Some((f.gfx.generation, dark, b.clone()));
         Some(b)
     }
 

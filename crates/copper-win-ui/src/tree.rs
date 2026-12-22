@@ -266,6 +266,30 @@ impl Tree {
         }
     }
 
+    /// Move `id`, and all it holds, under `parent` at `index`. Nothing
+    /// happens if `parent` is inside `id`.
+    pub fn adopt(&mut self, id: NodeId, parent: NodeId, index: usize) {
+        if !self.contains(id) || !self.contains(parent) || self.is_within(parent, id) {
+            return;
+        }
+        if let Some(old) = self.parent(id) {
+            self.mark_paint(old);
+            if let Some(p) = self.slot_mut(old) {
+                p.children.retain(|c| *c != id);
+            }
+        }
+        if let Some(p) = self.slot_mut(parent) {
+            let i = index.min(p.children.len());
+            p.children.insert(i, id);
+        }
+        if let Some(s) = self.slot_mut(id) {
+            s.parent = Some(parent);
+        }
+        self.structure_changed();
+        self.layout_dirty = true;
+        self.mark_paint(parent);
+    }
+
     /// Move `id` to position `index` among its siblings.
     pub fn reorder(&mut self, id: NodeId, index: usize) {
         let Some(parent) = self.parent(id) else {

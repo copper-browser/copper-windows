@@ -1,6 +1,6 @@
 //! Settings › About › Updates (`SettingsFork.swift` `UpdatesPage`; a page
-//! of its own until Copper#115): which Copper this is, and the next one. The check is copper-shell-core's `updates` lane (every six
-//! hours, and on Check now). The installed copy downloads and verifies the
+//! of its own until Copper#115): which Copper this is, and the next one. The check is copper-shell-core's `updates` lane (every
+//! quarter hour, and on Check now). The installed copy downloads and verifies the
 //! new one itself (`self_update`) and offers Restart to Update; a portable
 //! copy is offered the installer on the releases page.
 
@@ -57,7 +57,7 @@ pub(super) fn latest_line(st: &updates::Status, newer: Option<&str>) -> String {
         return e.clone();
     }
     if st.latest.is_none() {
-        return "Not checked yet — Copper looks every six hours on its own".into();
+        return "Not checked yet — Copper looks every quarter hour on its own".into();
     }
     "Up to date".into()
 }
@@ -153,7 +153,10 @@ pub(super) fn section(f: &mut Form) {
 pub(super) fn act(shell: &Shell, action: &str) -> bool {
     match action {
         a if a.starts_with("addon-") => crate::addons::updates_act(shell, a),
-        "check" => updates::check::<Win>(shell, true),
+        "check" => {
+            crate::self_update::retry();
+            updates::check::<Win>(shell, true);
+        }
         "restart-update" => crate::self_update::restart(shell),
         "download" => {
             if let Err(e) = crate::sys::shell::open(&updates::release_page::<Win>()) {

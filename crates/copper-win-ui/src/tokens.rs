@@ -114,6 +114,9 @@ pub mod motion {
     /// Anything that arrives or leaves: rows coming and going, the card.
     /// `Design.swift` 135: `spring(response: 0.30, dampingFraction: 0.86)`.
     pub const SETTLE: Motion = Motion::spring(0.30, 0.86);
+    /// A folder opening or shutting (`FolderFold`): no bounce, which would
+    /// show as the whole column rocking.
+    pub const FOLD: Motion = Motion::spring(0.30, 1.0);
     /// Hover and press. `Design.swift` 136: `easeOut(duration: 0.14)`.
     pub const QUICK: Motion = Motion::ease_out(0.14);
     /// A space switch's slide. `Fork/SpaceSlide.swift` 146–147:

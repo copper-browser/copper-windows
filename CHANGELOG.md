@@ -4,6 +4,31 @@ Copper for Windows. Versions follow the installers on the GitHub releases;
 dates are release dates. The shared crates come from copper-linux
 (`shared/copper-linux`); its CHANGELOG has their side of each change.
 
+## 0.5.3 — 2026-12-21
+
+### Added
+
+- **Restart to Update, above the sidebar's foot.** It comes up by itself once
+  a new Copper is downloaded and checked. Before, only Settings › About said
+  so. Not on a portable copy.
+
+### Changed
+
+- **Folders open and shut like a drawer.** Their tabs slide out from under the
+  folder's line, cut off at the moving edge, and the tabs below move with it;
+  they used to jump. A folder opened above the tab you're on no longer scrolls
+  the column.
+- **Copper looks for updates every 15 minutes**, not every six hours. A
+  download that fails is tried again in an hour, or at Check now.
+- **Recently Cleaned is out of the sidebar.** The tabs are still kept for a
+  week: type "recently cleaned" in Ctrl+K, then part of a title.
+
+### Fixed
+
+- **ChatGPT's icon shows.** A site's one-colour icon made for the other look
+  (white on a light sidebar, black on a dark one) is drawn in a colour you can
+  see.
+
 ## 0.5.2 — 2026-12-16
 
 Bitwarden passkeys (copper-linux 0.8.2).

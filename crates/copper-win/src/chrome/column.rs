@@ -19,6 +19,8 @@ use copper_shell_core::TabView;
 use copper_shell_core::folders::{self, FolderRow};
 use copper_shell_core::live_folders::{LiveFolder, LiveItem};
 use copper_shell_core::sidedrop::{self, Kind, Line, Target};
+use copper_win_ui::drawer::Drawer;
+use copper_win_ui::spring::Motion;
 use copper_win_ui::tokens::{metrics, motion, side};
 use copper_win_ui::win::Ui;
 use copper_win_ui::{
@@ -51,14 +53,14 @@ pub enum Hit {
     SpaceMark,
     /// A folder's line: open it or shut it.
     Folder(String),
-    /// Recently Cleaned at the foot of Today: its list.
-    Cleaned,
     /// A live folder's line: open it or shut it.
     Live(String),
     /// A pull request in live folder `.0`: open it.
     LiveItem(String, String),
     /// Why live folder `.0` is empty: the fix (a token, a refresh).
     LiveNote(String),
+    /// Restart to Update.
+    Update,
 }
 
 /// The copper of a live folder's dot (`DriveStyle.accent`).
@@ -151,9 +153,12 @@ pub struct Column {
     header_drawn: Option<SpaceView>,
     divider: NodeId,
     new_tab: NodeId,
-    /// Recently Cleaned at the foot of Today, and its count.
-    cleaned: NodeId,
-    cleaned_count: NodeId,
+    /// Restart to Update, above the foot, once a new Copper is ready.
+    update: NodeId,
+    /// The folders opening or shutting, by their line's key.
+    folds: Vec<(String, Drawer)>,
+    /// The tab the pill was last put under.
+    pill_tab: Option<TabId>,
     /// The ring round a row another is let go onto (a folder of the two).
     onto: NodeId,
     /// The live folders at the foot of Saved: what they last drew, and
@@ -560,44 +565,6 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
             .role(Role::None),
     );
     targets.insert(new_tab, Hit::NewTab);
-    // Recently Cleaned (`CleanedRow`): a quiet row at the foot of Today,
-    // there only while this space has something in it, with how many.
-    let cleaned = ui.tree.add(
-        list,
-        Node::row()
-            .height(side::ROW)
-            .shrink(0.0)
-            .padding(Insets::new(side::ROW_INSET, 0.0, side::ROW_TRAILING, 0.0))
-            .gap(side::MARK_GAP)
-            .align(Align::Center)
-            .radius(side::ROW_RADIUS)
-            .hover_fill(Token::ColumnHover)
-            .button("Recently Cleaned")
-            .tooltip("Recently Cleaned \u{2014} kept for a week, then gone")
-            .opacity(side::QUIET_REST)
-            .hidden(true),
-    );
-    ui.tree.add(
-        cleaned,
-        Node::glyph(glyph::ARCHIVE, side::QUIET_GLYPH, side::MARK)
-            .ink(Token::ColumnMuted)
-            .role(Role::None),
-    );
-    ui.tree.add(
-        cleaned,
-        Node::text("Recently Cleaned", side::TITLE_SIZE)
-            .ink(Token::ColumnMuted)
-            .grow(1.0)
-            .role(Role::None),
-    );
-    let cleaned_count = ui.tree.add(
-        cleaned,
-        Node::text("", 11.0)
-            .ink(Token::ColumnMuted)
-            .shrink(0.0)
-            .role(Role::None),
-    );
-    targets.insert(cleaned, Hit::Cleaned);
 
     // The cards above the foot: the mini player, What's New.
     let cards = ui.tree.add(
@@ -609,6 +576,37 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
             .hidden(true),
     );
     crate::miniplayer::mount(ui, cards);
+    // A new Copper, downloaded and waiting (Mac `Fork/UpdatePill.swift`).
+    let update = ui.tree.add(
+        cards,
+        Node::row()
+            .height(side::ROW)
+            .shrink(0.0)
+            .padding(Insets::new(side::ROW_INSET, 0.0, side::ROW_TRAILING, 0.0))
+            .gap(side::MARK_GAP)
+            .align(Align::Center)
+            .radius(side::ROW_RADIUS)
+            .fill(Token::Pill)
+            .hover_fill(Token::ColumnHover)
+            .stroke(Token::Rim, 1.0)
+            .button("Restart to Update")
+            .hidden(true),
+    );
+    ui.tree.add(
+        update,
+        Node::glyph(glyph::UPDATE, side::QUIET_GLYPH, side::MARK)
+            .ink(Token::Accent)
+            .role(Role::None),
+    );
+    ui.tree.add(
+        update,
+        Node::text("Restart to Update", side::TITLE_SIZE)
+            .weight(Weight::Semibold)
+            .ink(Token::ColumnInk)
+            .grow(1.0)
+            .role(Role::None),
+    );
+    targets.insert(update, Hit::Update);
 
     // The foot: the doors, the space chips, a new space.
     let foot = ui.tree.add(
@@ -739,8 +737,9 @@ pub fn build(ui: &mut Ui, parent: NodeId) -> Column {
         header_drawn: None,
         divider,
         new_tab,
-        cleaned,
-        cleaned_count,
+        update,
+        folds: Vec::new(),
+        pill_tab: None,
         onto,
         live_drawn: None,
         live_lines: Vec::new(),
@@ -803,6 +802,17 @@ impl Column {
         None
     }
 
+    fn sync_update(&self, ui: &mut Ui, version: Option<&str>) {
+        ui.tree.set_hidden(self.update, version.is_none());
+        if let Some(v) = version {
+            let tip = format!("Copper {v} is ready. Your tabs come back after the restart.");
+            if ui.tree.get(self.update).and_then(|n| n.tooltip.as_ref()) != Some(&tip) {
+                ui.tree.edit(self.update, |n| n.tooltip = Some(tip));
+            }
+        }
+        self.sync_cards(ui);
+    }
+
     /// The cards' room above the foot takes space only with a card in it.
     pub fn sync_cards(&self, ui: &mut Ui) {
         let any = ui
@@ -831,7 +841,7 @@ impl Column {
             &m.groups,
             &m.shared,
         );
-        self.sync_cleaned(ui, m.cleaned);
+        self.sync_update(ui, m.update.as_deref());
         self.sync_chips(ui, &m.spaces);
         crate::miniplayer::sync(ui, images, m.player.as_ref());
     }
@@ -876,26 +886,6 @@ impl Column {
             }
         }
         self.live_drawn = Some(drawn);
-    }
-
-    /// Recently Cleaned's row: shown while this space has any, with how many.
-    fn sync_cleaned(&mut self, ui: &mut Ui, count: usize) {
-        ui.tree.set_hidden(self.cleaned, count == 0);
-        let words = count.to_string();
-        if count > 0 && ui.tree.get(self.cleaned_count).and_then(|n| n.text_str()) != Some(&words) {
-            ui.tree.set_text(self.cleaned_count, &words);
-            let name = format!(
-                "Recently Cleaned, {count} tab{}",
-                if count == 1 { "" } else { "s" }
-            );
-            ui.tree.edit(self.cleaned, |n| n.a11y.name = name);
-        }
-    }
-
-    /// Where Recently Cleaned's list opens: beside its row, window DIPs.
-    pub fn cleaned_menu_point(&self, ui: &Ui) -> Point {
-        let r = ui.tree.window_rect(self.cleaned);
-        Point::new(r.x + r.w, r.y)
     }
 
     /// Another space: its name and rows come in from the side the space
@@ -1118,6 +1108,51 @@ impl Column {
         groups: &[copper_core::groups::TabGroup],
         shared: &HashMap<String, (bool, String)>,
     ) {
+        // Folders on the move (`Drawer`): the list is put back whole, brought
+        // up to date, and those still moving, or clicked just now, carry on
+        // from how far out they are.
+        let mut folding: Vec<(String, f32)> = Vec::new();
+        for (key, d) in std::mem::take(&mut self.folds) {
+            if d.moving(&ui.tree) {
+                folding.push((key, d.out(&ui.tree)));
+            }
+            d.dissolve(&mut ui.tree);
+        }
+        let shut = |id: &str| {
+            groups
+                .iter()
+                .find(|g| g.id.eq_ignore_ascii_case(id))
+                .map(|g| g.collapsed)
+        };
+        for (key, h) in &self.heads {
+            if let FolderRow::Head { id, collapsed, .. } = &h.drawn
+                && shut(id).is_some_and(|now| now != *collapsed)
+                && !folding.iter().any(|(k, _)| k == key)
+            {
+                folding.push((key.clone(), if *collapsed { 0.0 } else { f32::MAX }));
+            }
+        }
+        // Of two, one inside the other, the outer moves: the inner is done.
+        let name = |key: &str| {
+            let id = key.split_once(':').map_or(key, |(_, id)| id);
+            groups.iter().find(|g| g.id == id).map(|g| g.name.clone())
+        };
+        let names: Vec<String> = folding.iter().filter_map(|(k, _)| name(k)).collect();
+        folding.retain(|(k, _)| {
+            name(k).is_some_and(|n| !names.iter().any(|outer| folders::below(&n, outer)))
+        });
+        // One that is shutting keeps its rows until it is shut.
+        let is_shutting = |id: &str| {
+            shut(id) == Some(true) && folding.iter().any(|(k, _)| k.ends_with(&format!(":{id}")))
+        };
+        let laid: Vec<copper_core::groups::TabGroup> = groups
+            .iter()
+            .cloned()
+            .map(|mut g| {
+                g.collapsed &= !is_shutting(&g.id);
+                g
+            })
+            .collect();
         let wanted: Vec<&TabView<Icon>> = saved.iter().chain(today.iter()).collect();
         // Gone.
         let gone: Vec<TabId> = self
@@ -1154,7 +1189,13 @@ impl Column {
         // Each block as folders and rows (`FolderTree.plan`).
         let plan = |rows: &[TabView<Icon>]| {
             let filed: Vec<Option<&str>> = rows.iter().map(|t| t.group.as_deref()).collect();
-            folders::plan(&filed, groups)
+            let mut lines = folders::plan(&filed, &laid);
+            for line in &mut lines {
+                if let FolderRow::Head { id, collapsed, .. } = line {
+                    *collapsed |= is_shutting(id);
+                }
+            }
+            lines
         };
         let blocks = [("saved", saved, plan(saved)), ("today", today, plan(today))];
         // Folder lines: made, redrawn when they change, dropped when gone.
@@ -1281,7 +1322,6 @@ impl Column {
                 y += step;
             }
         }
-        order.push(self.cleaned);
         for t in &wanted {
             if !shown.contains(&t.id)
                 && let Some(r) = self.rows.get(&t.id)
@@ -1299,15 +1339,31 @@ impl Column {
         }
         ui.tree.set_hidden(self.divider, today.is_empty());
 
-        if let Some(y) = at
-            && y != self.pill_y
-        {
-            self.pill_y = y;
-            self.keep_in_view(ui, y);
+        let live = wanted.iter().find(|t| t.live).map(|t| t.id.clone());
+        let (at, how) = self.fold(ui, folding, at, live.as_ref());
+        if let Some(y) = at {
+            // A folder opened above the live row moves it, and is no reason
+            // to scroll: only another tab is.
+            let came = live != self.pill_tab;
+            if y != self.pill_y || came {
+                self.pill_y = y;
+                if came || how != motion::FOLD {
+                    self.keep_in_view(ui, y);
+                }
+            }
+            self.pill_tab = live;
         }
         match at {
             Some(y) if self.pill_placed => {
-                ui.tree.animate(self.pill, Prop::Y, y, motion::GLIDE);
+                if how == motion::FOLD {
+                    // From a standstill, as the drawers start.
+                    let now = ui
+                        .tree
+                        .get(self.pill)
+                        .map_or(y, |n| n.transform.translate.y);
+                    ui.tree.set_prop(self.pill, Prop::Y, now);
+                }
+                ui.tree.animate(self.pill, Prop::Y, y, how);
                 ui.tree
                     .animate(self.pill, Prop::Opacity, 1.0, motion::QUICK);
             }
@@ -1321,6 +1377,65 @@ impl Column {
                     .animate(self.pill, Prop::Opacity, 0.0, motion::QUICK);
             }
         }
+    }
+
+    /// Put the folders in `folding` in drawers, each from how far out it is
+    /// (Mac `Fork/FolderFold.swift`). Where the live row will stand once they
+    /// are still (`at` is where it is laid out), and how the pill goes there:
+    /// with the drawers, while there are any.
+    fn fold(
+        &mut self,
+        ui: &mut Ui,
+        folding: Vec<(String, f32)>,
+        mut at: Option<f32>,
+        live: Option<&TabId>,
+    ) -> (Option<f32>, Motion) {
+        let live_line = self
+            .lines
+            .iter()
+            .position(|(_, _, l)| matches!(&l.kind, Kind::Tab(t) if Some(t) == live));
+        let mut how = motion::GLIDE;
+        for (key, from) in folding {
+            let Some(head) = self.heads.get(&key) else {
+                continue;
+            };
+            let FolderRow::Head { collapsed, .. } = head.drawn else {
+                continue;
+            };
+            let Some(i) = self.lines.iter().position(|(_, n, _)| *n == head.node) else {
+                continue;
+            };
+            let depth = self.lines[i].2.depth;
+            let rows: Vec<NodeId> = self.lines[i + 1..]
+                .iter()
+                .take_while(|(_, _, l)| l.depth > depth)
+                .map(|(_, n, _)| *n)
+                .collect();
+            let full = Drawer::full(rows.len(), side::ROW, side::GAP);
+            if collapsed && let Some(l) = live_line {
+                if l > i + rows.len() {
+                    at = at.map(|y| y - full);
+                } else if l > i {
+                    at = None;
+                }
+            }
+            // A folder inside one already in a drawer goes with it: it is
+            // not in the list to be put in one of its own.
+            if let Some(d) = Drawer::new(
+                &mut ui.tree,
+                self.list,
+                self.lines[i].1,
+                rows,
+                (side::ROW, side::GAP),
+                from.min(full),
+                !collapsed,
+                motion::FOLD,
+            ) {
+                how = motion::FOLD;
+                self.folds.push((key, d));
+            }
+        }
+        (at, how)
     }
 
     /// Glide the rows so the live one (at `y` in the list) is in view.
@@ -1596,7 +1711,20 @@ impl Column {
             gap: side::GAP,
             ..Default::default()
         };
+        // The rows of a folder still shutting are no place to land.
+        let mut shut: Option<usize> = None;
         for (saved, node, line) in &self.lines {
+            if shut.is_some_and(|d| line.depth > d) {
+                continue;
+            }
+            shut = matches!(
+                line.kind,
+                Kind::Folder {
+                    collapsed: true,
+                    ..
+                }
+            )
+            .then_some(line.depth);
             let r = ui.tree.window_rect(*node);
             let line = Line {
                 top: r.y,

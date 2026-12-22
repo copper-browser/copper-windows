@@ -217,8 +217,9 @@ fn column_click(chrome: &Rc<Chrome>, shell: &Shell, h: ColumnHit) {
             crate::commands::run(shell, "bookmarks-door");
         }
         ColumnHit::Canvas => crate::canvas::door::toggle(shell),
-        ColumnHit::Folder(id) => groups::toggle(shell, &id),
-        h if crate::folders::column_hit(chrome, shell, &h) => {}
+        ColumnHit::Folder(id) => crate::folders::toggle(shell, &id),
+        ColumnHit::Update => crate::self_update::restart(shell),
+        h if crate::folders::column_hit(shell, &h) => {}
         h => crate::palette::spaces::column_hit(chrome, shell, h),
     }
 }

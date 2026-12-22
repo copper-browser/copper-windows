@@ -386,10 +386,10 @@ pub fn palette(inputs: &Inputs) -> Offers {
     let mut doing = 0;
     if !command_needle.is_empty() {
         for c in &inputs.commands {
-            if doing == 2 {
+            if doing == command_cap(&command_needle) {
                 break;
             }
-            if !c.name.to_lowercase().contains(&strip(&command_needle)) {
+            if !command_match(&c.name, &strip(&command_needle)) {
                 continue;
             }
             // A command is matched by its own name.
@@ -727,6 +727,26 @@ mod cap {
     pub const SUGGESTIONS: usize = 4;
 }
 
+/// What the tabs Copper cleaned away are found by: they have no row in the
+/// column, so typing this lists as many as fit (Mac `CommandBar`).
+const CLEANED: &str = "recently cleaned";
+
+fn command_cap(needle: &str) -> usize {
+    let listing = needle.starts_with(CLEANED) || (needle.len() > 5 && CLEANED.starts_with(needle));
+    if listing { 8 } else { cap::COMMANDS }
+}
+
+/// A command is found by its name, and a cleaned tab also by "recently
+/// cleaned" and part of its title.
+fn command_match(name: &str, needle: &str) -> bool {
+    let name = name.to_lowercase();
+    name.contains(needle)
+        || needle
+            .strip_prefix(CLEANED)
+            .filter(|rest| rest.starts_with(' ') && name.starts_with(CLEANED))
+            .is_some_and(|rest| name.contains(rest.trim()))
+}
+
 /// "Open" over a blank tab, which takes the page itself; "Open in New Tab"
 /// anywhere else (`Launcher.pageHint`).
 fn page_hint(inputs: &Inputs) -> &'static str {
@@ -859,11 +879,11 @@ pub fn launch(inputs: &Inputs) -> Offers {
     let mut doing: Vec<Row> = Vec::new();
     if !command_needle.is_empty() {
         for c in &inputs.commands {
-            if !c.name.to_lowercase().contains(command_needle) {
+            if !command_match(&c.name, command_needle) {
                 continue;
             }
             doing.push(command_row(c));
-            if doing.len() == cap::COMMANDS {
+            if doing.len() == command_cap(command_needle) {
                 break;
             }
         }
@@ -2058,5 +2078,16 @@ mod canvas_tests {
         assert_eq!(o.rows[0].hint, "Open");
         assert_eq!(headings(&o.rows), vec![(0, "Canvases"), (1, "Search")]);
         assert_eq!(o.ending, None, "never a canvas id");
+    }
+
+    #[test]
+    fn cleaned_tabs_are_listed_and_narrowed() {
+        assert_eq!(command_cap("recently cleaned"), 8);
+        assert_eq!(command_cap("recent"), 8);
+        assert_eq!(command_cap("clean"), cap::COMMANDS);
+        let name = "Recently Cleaned \u{b7} GitHub pulls";
+        assert!(command_match(name, "recently cleaned gith"));
+        assert!(!command_match(name, "recently cleaned maps"));
+        assert!(!command_match("New Tab", "recently cleaned tab"));
     }
 }

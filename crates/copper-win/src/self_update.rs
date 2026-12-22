@@ -216,6 +216,9 @@ mod imp {
         busy: bool,
         /// Why the last download was refused or failed.
         error: Option<String>,
+        /// The version that was, and when: checks come every quarter hour,
+        /// and one that won't come down is tried again in an hour.
+        refused: Option<(String, std::time::Instant)>,
         /// The installer has been started; this Copper is on its way out.
         applying: bool,
         /// This start settled a pending update.
@@ -404,6 +407,11 @@ mod imp {
         }
     }
 
+    /// Check now: one that wouldn't come down needn't wait its hour.
+    pub fn retry() {
+        with(|s| s.refused = None);
+    }
+
     /// The check knows of a newer Copper: download and verify it (one at a
     /// time), unless it is staged already. Quietly: Settings › About says
     /// how it went.
@@ -414,6 +422,11 @@ mod imp {
         if !active(shell)
             || with(|s| s.busy || s.applying)
             || ready().is_some_and(|r| !updates::is_newer(&version, &r))
+            || with(|s| {
+                s.refused.as_ref().is_some_and(|(v, at)| {
+                    *v == version && at.elapsed() < Duration::from_secs(3600)
+                })
+            })
         {
             return;
         }
@@ -434,10 +447,14 @@ mod imp {
                     with(|s| s.saved.staged = Some(staged));
                     save();
                     sweep(Some(&keep));
+                    show(&shell);
                 }
                 Err(e) => {
                     tracing::warn!(error = %e, %version, "update download");
-                    with(|s| s.error = Some(e));
+                    with(|s| {
+                        s.error = Some(e);
+                        s.refused = Some((version.clone(), std::time::Instant::now()));
+                    });
                 }
             }
             crate::settings::changed(&shell, "about");
@@ -714,6 +731,18 @@ mod imp {
         }
     }
 
+    /// Restart to Update comes up in the column, or goes.
+    fn show(shell: &Shell) {
+        copper_shell_core::ShellView::refresh(
+            shell.view(),
+            shell,
+            &copper_shell_core::view::Refresh {
+                tabs: true,
+                ..Default::default()
+            },
+        );
+    }
+
     /// Forget the staged update and delete it, saying why.
     fn discard(why: &str) {
         tracing::warn!("discarding the staged update: {why}");
@@ -732,6 +761,7 @@ mod imp {
         } else {
             // Asked for by hand: say it didn't happen.
             shell.toast("Couldn’t start the update — Settings › About");
+            show(shell);
         }
     }
 

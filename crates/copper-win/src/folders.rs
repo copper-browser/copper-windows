@@ -1,5 +1,5 @@
 //! Folders and Recently Cleaned on Windows (Mac `Fork/GroupsUI.swift`,
-//! `Fork/CleanedUI.swift`, `Fork/Cleaned.swift`, copper-browser/Copper#210).
+//! `Fork/Cleaned.swift`, copper-browser/Copper#210).
 //!
 //! The shell keeps both ([`copper_shell_core::agents::groups`],
 //! [`copper_shell_core::cleaned`]); this is their menus and commands:
@@ -8,8 +8,6 @@
 //!   Expand, Ungroup, Close Tabs in Group (not New Folder Inside…: an empty
 //!   folder isn't drawn here yet, `folders::plan`, so it would vanish);
 //! * the tab menu's New Group from Tab and Move to Folder…;
-//! * Recently Cleaned's list, from its row at the foot of Today: Restore
-//!   All, then each entry, newest first;
 //! * Clean Up Tabs (Ctrl+Alt+K), New Group from This Tab (Alt+Shift+G, the
 //!   Mac's ⌃⇧G), and in the palette Restore All Recently Cleaned and one
 //!   row per entry.
@@ -45,7 +43,6 @@ use crate::platform::Shell;
 use copper_core::browser::TabId;
 use copper_shell_core::ShellView;
 use copper_shell_core::agents::groups;
-use copper_shell_core::cleaned::CleanedEntry;
 use copper_shell_core::live_folders::{GitHubPulls, Show};
 use copper_win_ui::{Menu, NodeId, Point};
 use std::cell::RefCell;
@@ -54,7 +51,6 @@ use std::rc::Rc;
 /// These menus' own block of ids.
 pub const FOLDER_MENU: u32 = 0x666c_0001;
 pub const COLOUR_MENU: u32 = 0x666c_0002;
-pub const CLEANED_MENU: u32 = 0x666c_0003;
 pub const MOVE_MENU: u32 = 0x666c_0004;
 pub const LIVE_MENU: u32 = 0x666c_0005;
 pub const ITEM_MENU: u32 = 0x666c_0006;
@@ -95,9 +91,6 @@ mod item {
     /// New Tab's menu.
     pub const NEW_LIVE: u32 = 1;
     pub const ADD_SHARED: u32 = 2;
-    /// Recently Cleaned: Restore All; the entries are `ENTRY + i`.
-    pub const RESTORE_ALL: u32 = 1;
-    pub const ENTRY: u32 = 100;
     /// The colour menu: Grey; the eight hues are `HUE + i`.
     pub const GREY: u32 = 1;
     pub const HUE: u32 = 10;
@@ -107,7 +100,6 @@ mod item {
 #[derive(Clone)]
 enum About {
     Folder(String, Point),
-    Cleaned(Vec<CleanedEntry>),
     Move(TabId, Vec<String>),
     Live(String),
     Item(String, String),
@@ -128,16 +120,28 @@ thread_local! {
     static RENAMING: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-/// A click on one of the column's lines this owns.
-pub fn column_hit(chrome: &Rc<Chrome>, shell: &Shell, hit: &Hit) -> bool {
-    match hit {
-        Hit::Cleaned => {
-            let at = chrome
-                .read(|ui, st| st.column.cleaned_menu_point(ui))
-                .unwrap_or_default();
-            show_cleaned(shell, at);
-            true
+/// Open or shut a folder. The column moves it as a drawer; once that stands
+/// still it is drawn again, as it now is.
+pub fn toggle(shell: &Shell, id: &str) {
+    groups::toggle(shell, id);
+    let weak = shell.downgrade();
+    copper_win_rt::spawn_local(async move {
+        copper_win_rt::sleep(std::time::Duration::from_millis(700)).await;
+        if let Some(s) = weak.upgrade() {
+            s.view().refresh(
+                &s,
+                &copper_shell_core::view::Refresh {
+                    tabs: true,
+                    ..Default::default()
+                },
+            );
         }
+    });
+}
+
+/// A click on one of the column's lines this owns.
+pub fn column_hit(shell: &Shell, hit: &Hit) -> bool {
+    match hit {
         Hit::Live(id) => {
             shell.toggle_live_folder(id);
             true
@@ -179,16 +183,12 @@ fn ask_token(shell: &Shell) {
     letter::ask(shell, Asking::Other(TOKEN), &title, "", "Paste a token");
 }
 
-/// A right-click on a folder's line or Recently Cleaned. `false`: not ours.
+/// A right-click on a folder's line. `false`: not ours.
 pub fn context_menu(chrome: &Rc<Chrome>, shell: &Shell, target: Option<NodeId>, at: Point) -> bool {
     let Some(t) = target else { return false };
     match chrome.read(|ui, st| st.column.hit_up(ui, t)).flatten() {
         Some(Hit::Folder(id)) => {
             show_folder(shell, &id, at);
-            true
-        }
-        Some(Hit::Cleaned) => {
-            show_cleaned(shell, at);
             true
         }
         Some(Hit::Live(id) | Hit::LiveNote(id)) => {
@@ -315,24 +315,6 @@ fn show_folder(shell: &Shell, id: &str, at: Point) {
     show(shell, FOLDER_MENU, menu, About::Folder(g.id, at), at);
 }
 
-/// Recently Cleaned's list (`CleanedList`): Restore All, then each entry,
-/// newest first.
-fn show_cleaned(shell: &Shell, at: Point) {
-    let list = shell.cleaned_here();
-    if list.is_empty() {
-        return;
-    }
-    let mut menu = Menu::new()
-        .item(0, "Kept for a week, then gone")
-        .disabled()
-        .item(item::RESTORE_ALL, "Restore All")
-        .separator();
-    for (i, e) in list.iter().enumerate() {
-        menu = menu.item(item::ENTRY + i as u32, &menu_words(&e.label()));
-    }
-    show(shell, CLEANED_MENU, menu, About::Cleaned(list), at);
-}
-
 /// Move to Folder…: every folder, the tab's own ticked.
 pub fn show_move(shell: &Shell, tab: &TabId, at: Point) {
     let mine = shell.browser().tab(tab).and_then(|t| t.group.clone());
@@ -381,7 +363,7 @@ fn menu_words(text: &str) -> String {
 pub fn menu_chosen(shell: &Shell, menu: u32, chosen: u32) -> bool {
     if !matches!(
         menu,
-        FOLDER_MENU | COLOUR_MENU | CLEANED_MENU | MOVE_MENU | LIVE_MENU | ITEM_MENU | NEW_TAB_MENU
+        FOLDER_MENU | COLOUR_MENU | MOVE_MENU | LIVE_MENU | ITEM_MENU | NEW_TAB_MENU
     ) {
         return false;
     }
@@ -396,16 +378,6 @@ pub fn menu_chosen(shell: &Shell, menu: u32, chosen: u32) -> bool {
                 n => Some(f64::from(n - item::HUE) / 8.0),
             };
             groups::tint(shell, &id, hue);
-        }
-        (CLEANED_MENU, About::Cleaned(list)) => {
-            if chosen == item::RESTORE_ALL {
-                shell.restore_cleaned(&list, false);
-            } else if let Some(e) = chosen
-                .checked_sub(item::ENTRY)
-                .and_then(|i| list.get(i as usize))
-            {
-                shell.restore_cleaned(std::slice::from_ref(e), true);
-            }
         }
         (MOVE_MENU, About::Move(tab, ids)) => {
             if let Some(g) = ids.get(chosen as usize) {
@@ -463,7 +435,7 @@ fn folder_chosen(shell: &Shell, id: &str, at: Point, chosen: u32) {
             }
             show(shell, COLOUR_MENU, m, About::Folder(g.id, at), at);
         }
-        item::FOLD => groups::toggle(shell, &g.id),
+        item::FOLD => toggle(shell, &g.id),
         item::SHARE => share(shell, &g.id),
         item::COPY_INVITE | item::COPY_WORDS => match shell.invite_of(&g.id) {
             Some(invite) => {
