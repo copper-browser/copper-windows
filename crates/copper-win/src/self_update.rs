@@ -443,7 +443,8 @@ mod imp {
                     save();
                     sweep(Some(&keep));
                     // Restart to Update comes up in the column.
-                    shell.view().refresh(
+                    copper_shell_core::ShellView::refresh(
+                        shell.view(),
                         &shell,
                         &copper_shell_core::view::Refresh {
                             tabs: true,

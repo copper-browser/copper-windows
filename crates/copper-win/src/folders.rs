@@ -140,7 +140,7 @@ pub fn toggle(shell: &Shell, id: &str) {
 }
 
 /// A click on one of the column's lines this owns.
-pub fn column_hit(chrome: &Rc<Chrome>, shell: &Shell, hit: &Hit) -> bool {
+pub fn column_hit(shell: &Shell, hit: &Hit) -> bool {
     match hit {
         Hit::Live(id) => {
             shell.toggle_live_folder(id);
@@ -363,7 +363,7 @@ fn menu_words(text: &str) -> String {
 pub fn menu_chosen(shell: &Shell, menu: u32, chosen: u32) -> bool {
     if !matches!(
         menu,
-        FOLDER_MENU | COLOUR_MENU | CLEANED_MENU | MOVE_MENU | LIVE_MENU | ITEM_MENU | NEW_TAB_MENU
+        FOLDER_MENU | COLOUR_MENU | MOVE_MENU | LIVE_MENU | ITEM_MENU | NEW_TAB_MENU
     ) {
         return false;
     }
