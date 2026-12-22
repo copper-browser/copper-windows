@@ -7,6 +7,14 @@
 //! it is redrawn in the ink of the appearance on screen. Anything with
 //! colour, or with a ground of its own, is left exactly as it came.
 
+/// What a mark is drawn on: the column has a ground of its own, which a
+/// space's colour can make dark in a light window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ground {
+    Column,
+    Window,
+}
+
 /// Whether premultiplied BGRA `pixels` are a one-colour glyph on a clear
 /// ground, and if so whether that colour is light. `None` for anything else.
 pub fn pale(pixels: &[u8]) -> Option<bool> {

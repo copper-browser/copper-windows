@@ -242,11 +242,12 @@ pub fn fill_mark(ui: &mut Ui, m: NodeId, icon: Option<u32>, size: f32) {
     ui.tree.add(m, child);
 }
 
-/// The picture id for a tab's favicon, registering it with the window.
+/// The picture id for a tab's favicon in the column or the strip,
+/// registering it with the window.
 pub fn icon_id(
     ui: &mut Ui,
     images: &mut images::Images,
     icon: Option<&crate::platform::Icon>,
 ) -> Option<u32> {
-    icon.map(|i| images.id(ui, i))
+    icon.map(|i| images.on(ui, i, copper_win_ui::ink::Ground::Column))
 }

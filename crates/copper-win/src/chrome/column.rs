@@ -806,7 +806,9 @@ impl Column {
         ui.tree.set_hidden(self.update, version.is_none());
         if let Some(v) = version {
             let tip = format!("Copper {v} is ready. Your tabs come back after the restart.");
-            ui.tree.edit(self.update, |n| n.tooltip = Some(tip));
+            if ui.tree.get(self.update).and_then(|n| n.tooltip.as_ref()) != Some(&tip) {
+                ui.tree.edit(self.update, |n| n.tooltip = Some(tip));
+            }
         }
         self.sync_cards(ui);
     }
@@ -1130,6 +1132,15 @@ impl Column {
                 folding.push((key.clone(), if *collapsed { 0.0 } else { f32::MAX }));
             }
         }
+        // Of two, one inside the other, the outer moves: the inner is done.
+        let name = |key: &str| {
+            let id = key.split_once(':').map_or(key, |(_, id)| id);
+            groups.iter().find(|g| g.id == id).map(|g| g.name.clone())
+        };
+        let names: Vec<String> = folding.iter().filter_map(|(k, _)| name(k)).collect();
+        folding.retain(|(k, _)| {
+            name(k).is_some_and(|n| !names.iter().any(|outer| folders::below(&n, outer)))
+        });
         // One that is shutting keeps its rows until it is shut.
         let is_shutting = |id: &str| {
             shut(id) == Some(true) && folding.iter().any(|(k, _)| k.ends_with(&format!(":{id}")))
@@ -1344,6 +1355,11 @@ impl Column {
         }
         match at {
             Some(y) if self.pill_placed => {
+                if how == motion::FOLD {
+                    // From a standstill, as the drawers start.
+                    let now = ui.tree.get(self.pill).map_or(y, |n| n.transform.translate.y);
+                    ui.tree.set_prop(self.pill, Prop::Y, now);
+                }
                 ui.tree.animate(self.pill, Prop::Y, y, how);
                 ui.tree
                     .animate(self.pill, Prop::Opacity, 1.0, motion::QUICK);
@@ -1692,7 +1708,13 @@ impl Column {
             gap: side::GAP,
             ..Default::default()
         };
+        // The rows of a folder still shutting are no place to land.
+        let mut shut: Option<usize> = None;
         for (saved, node, line) in &self.lines {
+            if shut.is_some_and(|d| line.depth > d) {
+                continue;
+            }
+            shut = matches!(line.kind, Kind::Folder { collapsed: true, .. }).then_some(line.depth);
             let r = ui.tree.window_rect(*node);
             let line = Line {
                 top: r.y,

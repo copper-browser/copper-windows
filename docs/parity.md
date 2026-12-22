@@ -31,6 +31,8 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Tabs | Drag a tab into / out of a folder, Remove from Folder | yes | yes | shell-core `sidedrop`, `groups::take_out` | |
 | Tabs | New folder from tab (⌃⇧G), Move to folder, folder menu (rename/colour/ungroup/close all) | no | yes | shell-core `groups` | W Ctrl+Alt+G; L shared code only |
 | Tabs | Drop a tab onto a tab to make a folder; Recently Cleaned (7 days, 100/space); Clean Up Tabs ⌥⌘K (Mac #210) | part | yes | shell-core `cleaned`, `sidedrop`, `agents::groups` | L Clean Up key only |
+| Tabs | A folder opens and shuts like a drawer, cut off at its edge (Mac #322, #323); Recently Cleaned found in ⌘K, not in the column (Mac #325) | no | yes | W copper-win-ui `drawer` | L rows still snap, and its Recently Cleaned is an action |
+| Tabs | A one-colour site icon that would vanish on the column is redrawn in ink (Mac `Fork/IconInk.swift`) | no | yes | W copper-win-ui `ink` | |
 | Tabs | Live folders (GitHub PRs, 5 min poll, unread dots) and shared folders (local/synced folder, `.cps`, invite/24 words) (Mac #226) | no | yes | shell-core `live_folders`, `shared_folders` | L shared code only |
 | Tabs | Sidebar mini player (Mac #223) | no | part | shell-core `miniplayer` | W favicon, no progress bar |
 | Tabs | Tab menu: Duplicate, Copy Address, Close, Close Others | yes | yes | shell-core | |
@@ -110,8 +112,8 @@ platform shells only draw it. "L" = Linux, "W" = Windows.
 | Page | Light / Dark / System | yes | yes | core | |
 | App | Announcement toast, length-scaled timing | yes | yes | platform | shared `view::toast_time` |
 | App | Send Feedback (GitHub issue) | no | yes | platform | |
-| App | Update check (6 h + Check now) | yes | yes | shell-core `updates` | |
-| App | In-app update download + install + relaunch; update pill in the column | part | part | shell-core + installer | L notify + link only; W installed copy downloads, verifies (size, SHA-256, same signer) and stages, Restart to Update, or installs itself at quit or the next plain start (before any window), no prompts; outcome in Settings › About (`self_update`); no pill (palette) |
+| App | Update check (15 min + Check now) | yes | yes | shell-core `updates` | |
+| App | In-app update download + install + relaunch; update pill in the column | part | part | shell-core + installer | L notify + link only; W installed copy downloads, verifies (size, SHA-256, same signer) and stages, Restart to Update, or installs itself at quit or the next plain start (before any window), no prompts; outcome in Settings › About (`self_update`); Restart to Update above the column's foot once staged |
 | App | Links from other apps land in the front window; default browser; one instance | yes | yes | platform | |
 | App | Little Copper (Ctrl+Alt+N, Open in Copper) & Air Traffic Control rules (Mac #208) | no | part | core `air_traffic`, shell-core `bring_in` | W New Window rule → tab |
 | App | Task Manager: memory, CPU, Sleep, End Process (Mac #227) | no | yes | shell-core `tasks` | |

@@ -70,8 +70,9 @@ impl Drawer {
         }
     }
 
+    /// Whether it still has a way to go that anyone could see.
     pub fn moving(&self, tree: &Tree) -> bool {
-        (tree.target_of(self.part, Prop::Height) - self.out(tree)).abs() > 0.01
+        (tree.target_of(self.part, Prop::Height) - self.out(tree)).abs() > 0.5
     }
 
     /// The line and its rows back in the list, where they stood.

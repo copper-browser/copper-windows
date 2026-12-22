@@ -407,6 +407,11 @@ mod imp {
         }
     }
 
+    /// Check now: one that wouldn't come down needn't wait its hour.
+    pub fn retry() {
+        with(|s| s.refused = None);
+    }
+
     /// The check knows of a newer Copper: download and verify it (one at a
     /// time), unless it is staged already. Quietly: Settings › About says
     /// how it went.
@@ -442,15 +447,7 @@ mod imp {
                     with(|s| s.saved.staged = Some(staged));
                     save();
                     sweep(Some(&keep));
-                    // Restart to Update comes up in the column.
-                    copper_shell_core::ShellView::refresh(
-                        shell.view(),
-                        &shell,
-                        &copper_shell_core::view::Refresh {
-                            tabs: true,
-                            ..Default::default()
-                        },
-                    );
+                    show(&shell);
                 }
                 Err(e) => {
                     tracing::warn!(error = %e, %version, "update download");
@@ -734,6 +731,18 @@ mod imp {
         }
     }
 
+    /// Restart to Update comes up in the column, or goes.
+    fn show(shell: &Shell) {
+        copper_shell_core::ShellView::refresh(
+            shell.view(),
+            shell,
+            &copper_shell_core::view::Refresh {
+                tabs: true,
+                ..Default::default()
+            },
+        );
+    }
+
     /// Forget the staged update and delete it, saying why.
     fn discard(why: &str) {
         tracing::warn!("discarding the staged update: {why}");
@@ -752,6 +761,7 @@ mod imp {
         } else {
             // Asked for by hand: say it didn't happen.
             shell.toast("Couldn’t start the update — Settings › About");
+            show(shell);
         }
     }
 
