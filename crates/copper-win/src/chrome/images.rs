@@ -29,7 +29,7 @@ impl Images {
         self.sweep(ui);
         self.next = self.next.wrapping_add(1).max(1);
         let id = self.next;
-        ui.set_image(id, icon.bgra.clone(), icon.w, icon.h);
+        ui.set_mark(id, icon.bgra.clone(), icon.w, icon.h);
         self.live.push((Rc::downgrade(icon), id));
         id
     }

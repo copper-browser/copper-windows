@@ -216,6 +216,9 @@ mod imp {
         busy: bool,
         /// Why the last download was refused or failed.
         error: Option<String>,
+        /// The version that was, and when: checks come every quarter hour,
+        /// and one that won't come down is tried again in an hour.
+        refused: Option<(String, std::time::Instant)>,
         /// The installer has been started; this Copper is on its way out.
         applying: bool,
         /// This start settled a pending update.
@@ -414,6 +417,11 @@ mod imp {
         if !active(shell)
             || with(|s| s.busy || s.applying)
             || ready().is_some_and(|r| !updates::is_newer(&version, &r))
+            || with(|s| {
+                s.refused
+                    .as_ref()
+                    .is_some_and(|(v, at)| *v == version && at.elapsed() < Duration::from_secs(3600))
+            })
         {
             return;
         }
@@ -434,10 +442,21 @@ mod imp {
                     with(|s| s.saved.staged = Some(staged));
                     save();
                     sweep(Some(&keep));
+                    // Restart to Update comes up in the column.
+                    shell.view().refresh(
+                        &shell,
+                        &copper_shell_core::view::Refresh {
+                            tabs: true,
+                            ..Default::default()
+                        },
+                    );
                 }
                 Err(e) => {
                     tracing::warn!(error = %e, %version, "update download");
-                    with(|s| s.error = Some(e));
+                    with(|s| {
+                        s.error = Some(e);
+                        s.refused = Some((version.clone(), std::time::Instant::now()));
+                    });
                 }
             }
             crate::settings::changed(&shell, "about");

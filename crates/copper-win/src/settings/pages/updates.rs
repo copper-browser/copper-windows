@@ -57,7 +57,7 @@ pub(super) fn latest_line(st: &updates::Status, newer: Option<&str>) -> String {
         return e.clone();
     }
     if st.latest.is_none() {
-        return "Not checked yet — Copper looks every six hours on its own".into();
+        return "Not checked yet — Copper looks every quarter hour on its own".into();
     }
     "Up to date".into()
 }

@@ -21,9 +21,11 @@
 
 pub mod a11y;
 pub mod chrome;
+pub mod drawer;
 pub mod edit;
 pub mod event;
 pub mod geom;
+pub mod ink;
 pub mod input;
 pub mod layout;
 pub mod menu;

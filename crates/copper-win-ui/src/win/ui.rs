@@ -646,7 +646,14 @@ impl Ui {
 
     /// Register picture `id` for image nodes: premultiplied BGRA, `w`×`h`.
     pub fn set_image(&mut self, id: u32, pixels: Vec<u8>, w: u32, h: u32) {
-        self.painter.set_image(id, pixels, w, h);
+        self.painter.set_image(id, pixels, w, h, false);
+        self.repaint_image(id);
+    }
+
+    /// Register a site's mark as picture `id`: a one-colour glyph is drawn in
+    /// the ink of the look on screen (`crate::ink`).
+    pub fn set_mark(&mut self, id: u32, pixels: Vec<u8>, w: u32, h: u32) {
+        self.painter.set_image(id, pixels, w, h, true);
         self.repaint_image(id);
     }
 
