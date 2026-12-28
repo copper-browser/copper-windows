@@ -36,6 +36,9 @@ use crate::win::com::{Tokens, get, get_bool, get_string, hs, read_stream};
 use crate::win::controller::{self, Wv};
 use crate::win::{cdp, downloads};
 
+/// How long after a click the page may open a window (Chromium's limit).
+const CLICK_WINDOW: std::time::Duration = std::time::Duration::from_secs(5);
+
 type WinResult = windows::core::Result<()>;
 
 /// Load progress milestones (WebView2 reports none).
@@ -871,6 +874,18 @@ impl PageInner {
             .modified_click
             .take()
             .is_some_and(|t| t.elapsed() < MODIFIED_CLICK_WINDOW);
+        // WebView2 turns Edge's pop-up blocker off and leaves blocking to
+        // the app: a window nobody clicked for does not open. WebView2 does
+        // not call an agent's click "user initiated", so a click sent to the
+        // page counts too, for one window.
+        let clicked = self
+            .last_click
+            .take()
+            .is_some_and(|t| t.elapsed() < CLICK_WINDOW);
+        if !user_gesture && !clicked && !new_tab && !self.opts.allow_script_popups {
+            tracing::debug!("pop-up blocked: {url:?}");
+            return unsafe { a.SetHandled(true) };
+        }
         let disposition = if new_tab {
             WindowDisposition::NewTab
         } else {

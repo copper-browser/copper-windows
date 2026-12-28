@@ -120,6 +120,9 @@ pub(crate) struct PageInner {
     pub pointer: Cell<Option<(f64, f64)>>,
     /// When the last Ctrl/Shift/middle click went in (popup → new tab).
     pub modified_click: Cell<Option<Instant>>,
+    /// When a click or an agent's key last went in, until a window opens
+    /// for it.
+    pub last_click: Cell<Option<Instant>>,
     /// `terminate_web_process` is in flight.
     pub terminating: Cell<bool>,
     /// Held by the backstage.
@@ -216,6 +219,7 @@ impl WebView2Page {
             find: capture::Find::default(),
             pointer: Cell::new(None),
             modified_click: Cell::new(None),
+            last_click: Cell::new(None),
             terminating: Cell::new(false),
             held: Cell::new(false),
             staged_settings: Cell::new(None),

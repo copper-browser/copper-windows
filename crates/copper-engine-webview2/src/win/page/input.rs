@@ -75,6 +75,9 @@ pub(super) fn input(page: &Rc<PageInner>, event: InputEvent) -> LocalFuture<Resu
         if is_escape(&event) && page.close_file_chooser(true) {
             return Ok(Trust::Trusted);
         }
+        if matches!(event, InputEvent::Click { .. } | InputEvent::Key { .. }) {
+            page.last_click.set(Some(Instant::now()));
+        }
         if page.script_input.get() {
             return from_script(&page, &event).await;
         }
