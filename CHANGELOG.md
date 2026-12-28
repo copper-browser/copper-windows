@@ -4,6 +4,21 @@ Copper for Windows. Versions follow the installers on the GitHub releases;
 dates are release dates. The shared crates come from copper-linux
 (`shared/copper-linux`); its CHANGELOG has their side of each change.
 
+## Unreleased
+
+### Fixed
+
+- **Copper Cloud sync no longer deletes what it shouldn't.** A frozen window or
+  a lost session could empty bookmarks or delete spaces on every device, and
+  settings only the Mac has were erased. Now neither happens, and a deletion
+  you confirmed isn't asked about again.
+- **Clear History clears the backup copy too.** The whole old list used to stay
+  on disk beside the empty one.
+- **From copper-linux:** closing a space with its tabs closes their pages,
+  tabs on local files survive a restart, links to other apps ask first,
+  Archive Today leaves busy tabs alone, and a cancelled Replace download keeps
+  the old file.
+
 ## 0.5.3 — 2026-12-21
 
 ### Added
