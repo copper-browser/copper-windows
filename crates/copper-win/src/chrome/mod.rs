@@ -287,6 +287,13 @@ impl Chrome {
                 perf::mark_at(perf::FIRST_FRAME, f64::from(since_process_ms));
                 return;
             }
+            // Now, not on the next turn: there may be none.
+            Event::SessionEnding => {
+                if let Some(shell) = self.shell() {
+                    crate::app::save(&shell);
+                }
+                return;
+            }
             Event::Appearance { dark } => self.dark.set(dark),
             Event::FieldChanged(_) => self.watch("key to frame"),
             _ => {}

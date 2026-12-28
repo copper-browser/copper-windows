@@ -69,6 +69,9 @@ pub enum Event {
     Activated(bool),
     /// The computer woke from sleep (`PBT_APMRESUMEAUTOMATIC`).
     Woke,
+    /// Windows is signing out or shutting down (`WM_ENDSESSION`) and may end
+    /// this process as soon as the handler returns: save now.
+    SessionEnding,
     /// The user asked to close the window (the close button, Alt+F4). The
     /// toolkit does nothing more until the app calls `close`.
     CloseRequested,
