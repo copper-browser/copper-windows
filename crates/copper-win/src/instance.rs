@@ -38,7 +38,8 @@ fn world() -> String {
 pub enum Role {
     /// The first: keep the guard as long as the process runs.
     First(Guard),
-    /// Another runs; the addresses were handed to it.
+    /// Another runs; the addresses were handed to it (or it is hung, and
+    /// the user was told).
     Handed,
 }
 
@@ -80,7 +81,16 @@ pub fn claim(open: &[String]) -> Role {
             return Role::Handed;
         }
         if Instant::now() >= deadline {
-            // The first start never came up (or hung): run anyway.
+            if find().is_some() {
+                // It is up but hung. A second Copper would keep its tabs in
+                // the same files, and whichever saved last would win.
+                crate::sys::dialog::error(
+                    "Copper isn’t answering",
+                    "Copper is already open but isn’t answering. Give it a moment, or end it in Task Manager, then open Copper again.",
+                );
+                return Role::Handed;
+            }
+            // The first start never came up: run anyway.
             tracing::warn!("another Copper holds this world but does not answer");
             return Role::First(Guard(mutex));
         }
