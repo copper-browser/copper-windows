@@ -382,6 +382,9 @@ impl WebView2Page {
         if modified {
             p.modified_click.set(Some(Instant::now()));
         }
+        if matches!(kind, MouseEventKind::LeftButtonDown) {
+            p.last_click.set(Some(Instant::now()));
+        }
         if let Some(wv) = p.wv() {
             unsafe {
                 let _ = wv.comp.SendMouseInput(
