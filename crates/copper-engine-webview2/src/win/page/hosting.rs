@@ -18,6 +18,7 @@ use windows::Win32::Graphics::DirectComposition::{
     IDCompositionDesktopDevice, IDCompositionVisual,
 };
 use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::System::Com::IDataObject;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
@@ -422,6 +423,51 @@ impl WebView2Page {
                 .comp
                 .SendPointerInput(COREWEBVIEW2_POINTER_EVENT_KIND(kind as i32), &pi);
         }
+    }
+
+    /// `f` with the interface that takes drags; 0 (`DROPEFFECT_NONE`)
+    /// without a webview, or when the page refuses.
+    fn drag(
+        &self,
+        mut effect: u32,
+        f: impl FnOnce(&ICoreWebView2CompositionController3, &mut u32) -> windows::core::Result<()>,
+    ) -> u32 {
+        let target = self
+            .inner
+            .wv()
+            .and_then(|wv| wv.comp.cast::<ICoreWebView2CompositionController3>().ok());
+        match target.map(|t| f(&t, &mut effect)) {
+            Some(Ok(())) => effect,
+            _ => 0,
+        }
+    }
+
+    /// Forward a drag the toolkit hit-tested into the slot (visual hosting:
+    /// WebView2 has no window of its own to drop on). `entering` is what is
+    /// dragged, when it just came in; `keys` the `MK_*` state, `at`
+    /// slot-local physical pixels, `effect` the `DROPEFFECT`s offered.
+    /// Returns the one the page takes.
+    pub fn drag_over(
+        &self,
+        entering: Option<&IDataObject>,
+        keys: u32,
+        at: POINT,
+        effect: u32,
+    ) -> u32 {
+        self.drag(effect, |t, e| unsafe {
+            match entering {
+                Some(data) => t.DragEnter(data, keys, at, e),
+                None => t.DragOver(keys, at, e),
+            }
+        })
+    }
+
+    pub fn drag_leave(&self) {
+        self.drag(0, |t, _| unsafe { t.DragLeave() });
+    }
+
+    pub fn drag_drop(&self, data: &IDataObject, keys: u32, at: POINT, effect: u32) -> u32 {
+        self.drag(effect, |t, e| unsafe { t.Drop(data, keys, at, e) })
     }
 
     /// The slot's top-left in screen coordinates.

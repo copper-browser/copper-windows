@@ -353,6 +353,7 @@ impl Ui {
                 Some(r)
             }
             WM_DESTROY => {
+                super::drop::revoke(self.hwnd);
                 self.teardown();
                 Some(r)
             }
@@ -456,13 +457,32 @@ impl Ui {
         self.tracking = unsafe { TrackMouseEvent(&mut t).is_ok() };
     }
 
+    /// The page slot under screen pixel `p`, and `p` in its own pixels.
+    pub(super) fn slot_under(&self, p: POINT) -> Option<(NodeId, POINT)> {
+        let mut c = p;
+        // SAFETY: converting a point for our own window.
+        unsafe {
+            let _ = ScreenToClient(self.hwnd, &mut c);
+        }
+        let slot = self.tree.pick(self.dip(c.x, c.y)).target?;
+        self.is_slot(slot).then(|| (slot, self.in_slot(slot, c)))
+    }
+
+    /// Client pixel `c` in the pixels of `slot`.
+    fn in_slot(&self, slot: NodeId, c: POINT) -> POINT {
+        let s = self.scale();
+        let r = self.tree.visible_rect(slot);
+        POINT {
+            x: c.x - (r.x * s).round() as i32,
+            y: c.y - (r.y * s).round() as i32,
+        }
+    }
+
     /// Send a mouse message to the page in `slot`, at client pixel `c`.
     fn to_slot(&self, slot: NodeId, kind: u32, wp: WPARAM, c: POINT) {
         let Some((h, _)) = self.slots.get(&slot) else {
             return;
         };
-        let s = self.scale();
-        let r = self.tree.visible_rect(slot);
         let data = match kind {
             WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_XBUTTONDOWN | WM_XBUTTONUP => hi(wp.0),
             _ => 0,
@@ -471,10 +491,7 @@ impl Ui {
             kind,
             keys: lo(wp.0),
             data,
-            point: POINT {
-                x: c.x - (r.x * s).round() as i32,
-                y: c.y - (r.y * s).round() as i32,
-            },
+            point: self.in_slot(slot, c),
         });
     }
 

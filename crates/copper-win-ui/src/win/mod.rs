@@ -9,6 +9,7 @@
 mod clipboard;
 mod clock;
 mod compose;
+mod drop;
 mod events;
 mod frame;
 mod gfx;
