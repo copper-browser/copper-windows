@@ -126,8 +126,7 @@ fn confirm(
 
 /// Every address, here and — while history syncs — on Copper Cloud.
 fn clear_history(shell: &Shell) {
-    shell.history_mut().clear();
-    shell.history_changed();
+    shell.clear_history();
     copper_shell_core::cloud::history_cleared();
     shell.toast("History cleared");
 }

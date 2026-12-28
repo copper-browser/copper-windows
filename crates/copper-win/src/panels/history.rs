@@ -518,8 +518,7 @@ fn row(ui: &mut Ui, card: NodeId, t: &Trace, icon: Option<u32>, hits: &mut Vec<(
 fn sweep(shell: &Shell, s: Sweep) {
     let (kinds, said) = match s {
         Sweep::History => {
-            shell.history_mut().clear();
-            shell.history_changed();
+            shell.clear_history();
             copper_shell_core::cloud::history_cleared();
             shell.toast("History cleared");
             return;
