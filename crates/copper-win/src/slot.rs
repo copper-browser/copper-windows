@@ -8,8 +8,9 @@ use copper_engine_webview2::hosting::{
     FocusReason as PageFocus, MouseEventKind, PointerEventKind, VirtualKeys,
 };
 use copper_win_ui::win::{FocusReason, SlotHost, SlotMouse, SlotPointer};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::DirectComposition::IDCompositionVisual;
+use windows::Win32::System::Com::IDataObject;
 use windows::Win32::UI::Input::Pointer::{GetPointerInfo, POINTER_INFO};
 use windows::Win32::UI::WindowsAndMessaging::HCURSOR;
 use windows::core::IUnknown;
@@ -82,6 +83,18 @@ impl SlotHost for PageHost {
         if unsafe { GetPointerInfo(p.pointer_id, &mut info) }.is_ok() {
             self.page.send_pointer_input(kind, &info);
         }
+    }
+
+    fn drag_over(&self, new: Option<&IDataObject>, keys: u32, at: POINT, effect: u32) -> u32 {
+        self.page.drag_over(new, keys, at, effect)
+    }
+
+    fn drag_leave(&self) {
+        self.page.drag_leave();
+    }
+
+    fn drag_drop(&self, data: &IDataObject, keys: u32, at: POINT, effect: u32) -> u32 {
+        self.page.drag_drop(data, keys, at, effect)
     }
 
     fn focus(&self, reason: FocusReason) {

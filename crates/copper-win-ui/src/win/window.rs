@@ -40,6 +40,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Result, w};
 
+use super::drop;
 use super::frame::{self, Backdrop};
 use super::gfx::{self, Gfx};
 use super::text::{self, Fonts};
@@ -712,6 +713,7 @@ impl Window {
         ui.hardware = devices.hardware.and_then(|t| hand_over(hwnd, t));
         ui.hardware_go = devices.go;
         *host.ui.borrow_mut() = Some(ui);
+        drop::register(hwnd);
         Ok(Window { host, hwnd })
     }
 

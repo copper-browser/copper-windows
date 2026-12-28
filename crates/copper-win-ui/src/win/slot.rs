@@ -12,6 +12,7 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::DirectComposition::IDCompositionVisual;
+use windows::Win32::System::Com::IDataObject;
 use windows::Win32::UI::WindowsAndMessaging::{HCURSOR, PostMessageW};
 use windows::core::IUnknown;
 
@@ -70,6 +71,18 @@ pub trait SlotHost {
     fn set_scale(&self, scale: f64);
     fn mouse(&self, m: SlotMouse);
     fn pointer(&self, p: SlotPointer);
+    /// Something is dragged over the slot (`entering`: it just came in, and
+    /// this is it). `keys` is the `MK_*` state, `point` slot-local physical
+    /// pixels, `effect` the `DROPEFFECT`s offered; returns the one the page
+    /// would take (0: none).
+    fn drag_over(&self, _entering: Option<&IDataObject>, _keys: u32, _at: POINT, _: u32) -> u32 {
+        0
+    }
+    fn drag_leave(&self) {}
+    /// `data` is dropped at `at`; as [`SlotHost::drag_over`].
+    fn drag_drop(&self, _data: &IDataObject, _keys: u32, _at: POINT, _effect: u32) -> u32 {
+        0
+    }
     /// Give the page keyboard focus.
     fn focus(&self, reason: FocusReason);
     /// The cursor the page wants, if it has said.
